@@ -15,28 +15,28 @@
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.3.1",
     "@popperjs/core": "^2.11.8",
-    "@tabler/core": "^1.4.0",
-    "@tabler/icons-webfont": "^3.46.0",
-    "axios": "^1.19.0",
-    "axios-case-converter": "^2.0.1",
-    "bootstrap": "^5.3.8",
-    "dotenv": "^17.4.2",
+    "@tabler/core": "^1.8.1",
+    "@tabler/icons-webfont": "^3.55.0",
+    "axios": "^1.22.0",
+    "axios-case-converter": "^2.0.3",
+    "bootstrap": "^5.3.9",
+    "dotenv": "^18.0.10",
     "jwt-decode": "^4.0.0",
-    "moment": "^2.30.1",
-    "pinia": "^4.0.2",
-    "vue": "^3.5.40",
-    "vue-router": "^5.2.0"
+    "moment": "^2.31.0",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "^1.65.2",
     "@rushstack/eslint-patch": "^1.16.1",
-    "@vitejs/plugin-vue": "^6.0.8",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@vue/eslint-config-prettier": "^10.2.0",
-    "eslint": "^10.8.0",
-    "eslint-plugin-vue": "^10.10.0",
-    "prettier": "^3.9.6",
-    "sass": "1.102.0",
-    "sass-loader": "^17.0.0",
-    "vite": "^8.2.0"
+    "eslint": "^10.16.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "prettier": "^3.10.2",
+    "sass": "1.108.2",
+    "sass-loader": "^17.1.1",
+    "vite": "^8.4.1"
   }
 }
