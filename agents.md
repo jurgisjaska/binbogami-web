@@ -45,6 +45,28 @@
   - Run `npm run test:e2e` to execute Playwright end-to-end tests headless.
   - Run `npm run test:e2e:ui` to run Playwright tests in interactive UI mode.
 
+## Git, Branching & Commits
+- **Branching**:
+  - Branch off an up-to-date `main` for new work; do not commit directly to `main` unless explicitly requested.
+  - Use `<type>/<short-kebab-description>` naming:
+    - `feature/` — new functionality (e.g., `feature/receipt-upload`)
+    - `fix/` — bug fixes (e.g., `fix/auth-token-redirect`)
+    - `refactor/` — internal restructuring without behavior changes (e.g., `refactor/finance-table-slots`)
+    - `chore/` — tooling, dependencies, or documentation (e.g., `chore/upgrade-dependencies`)
+- **Commit Messages**:
+  - Match the repository's descriptive present-tense style using a clear leading verb (`Add`, `Update`, `Fix`, `Integrate`, `Refactor`, `Remove`), with backticks around key identifiers only when helpful. Do not use prefixes (such as `feat:` or `fix:`).
+  - Keep the subject line concise (aim for ≤72 characters) and focused on the primary change — avoid listing every modified file or minor detail in the subject.
+  - Use an optional short body (after a blank line) for secondary details or to explain *why* when not obvious from the diff.
+  - Keep commits atomic: one logical change per commit.
+  - Examples:
+    - `Add CategoryIconButton component for finance tables`
+    - `Integrate axios-case-converter for API requests`
+    - `Update dependencies and fix audit vulnerabilities`
+- **Commit & Push Guardrails**:
+  - Before committing, run `npm run lint` and `npm run build` (and `npm run test:e2e` when modifying auth or critical user flows).
+  - Stage only files relevant to the task; never use `git add -A` blindly or commit untracked local artifacts (e.g., `.DS_Store`, `.env`, `dist/`, `playwright-report/`, `test-results/`).
+  - Never commit automatically, push to `origin`, amend pushed commits, or force-push unless explicitly requested by the user.
+
 ## Coding Standards
 - **Composition API**: Always use Vue 3 Composition API style with `<script setup>`.
 - **Dynamic Layouts & Route Meta**:
@@ -65,5 +87,4 @@
 - Verify changes by running `npm run lint` and `npm run build` when making significant edits; run `npm run test:e2e` when modifying auth or critical user flows.
 - Keep components focused and reusable.
 - Follow the existing API integration pattern using the shared Axios clients in `@/api`.
-- Keep commit messages concise and descriptive, do not use prefixes.
 - Always use Go when writing helper scripts for agents.
