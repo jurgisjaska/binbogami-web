@@ -22,6 +22,10 @@ const props = defineProps({
   icon: {
     type: String,
     default: null
+  },
+  preview: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -103,23 +107,24 @@ const iconClass = computed(() => {
 
 <template>
   <RouterLink
-    v-if="categoryId"
+    v-if="categoryId && !preview"
     :to="{ name: 'category', params: { category: categoryId } }"
     class="btn btn-icon category-icon-btn"
     :style="buttonStyle"
     :title="categoryName"
     :aria-label="categoryName"
   >
-    <i :class="iconClass"></i>
+    <i :class="iconClass" aria-hidden="true"></i>
   </RouterLink>
   <span
     v-else
-    class="btn btn-icon category-icon-btn disabled"
+    class="btn btn-icon category-icon-btn"
+    :class="{ disabled: !preview, 'category-icon-preview': preview }"
     :style="buttonStyle"
     :title="categoryName"
     :aria-label="categoryName"
   >
-    <i :class="iconClass"></i>
+    <i :class="iconClass" aria-hidden="true"></i>
   </span>
 </template>
 
@@ -130,8 +135,12 @@ const iconClass = computed(() => {
     filter 0.15s ease-in-out,
     transform 0.15s ease-in-out;
 }
-.category-icon-btn:hover {
+.category-icon-btn:not(.category-icon-preview):hover {
   filter: brightness(0.92);
   transform: scale(1.05);
+}
+.category-icon-preview {
+  cursor: default;
+  pointer-events: none;
 }
 </style>
