@@ -1,7 +1,29 @@
 <script setup>
-import { defineEmits } from 'vue'
+import { computed } from 'vue'
+
+const ALL_FORMATS = [
+  { key: 'csv', label: 'CSV', icon: 'fa fa-file-csv' },
+  { key: 'excel', label: 'Excel', icon: 'fa fa-file-excel' },
+  { key: 'pdf', label: 'PDF', icon: 'fa fa-file-pdf' },
+  { key: 'json', label: 'JSON', icon: 'fa fa-file-code' }
+]
+
+const props = defineProps({
+  formats: {
+    type: Array,
+    default: () => ['csv', 'excel', 'pdf', 'json']
+  },
+  disabled: {
+    type: Boolean,
+    default: false
+  }
+})
 
 const emit = defineEmits(['download'])
+const availableFormats = computed(() =>
+  ALL_FORMATS.filter((item) => props.formats.includes(item.key))
+)
+
 const onClick = (format) => {
   emit('download', format)
 }
@@ -9,22 +31,25 @@ const onClick = (format) => {
 
 <template>
   <div class="dropdown">
-    <a href="#" class="btn" data-bs-toggle="dropdown">
-      <i class="fa fa-download me-2"></i> Download
-    </a>
-    <div class="dropdown-menu">
-      <a class="dropdown-item" href="#" @click.prevent="onClick('csv')">
-        <i class="fa fa-file-csv me-2"></i> CSV
-      </a>
-      <a class="dropdown-item" href="#" @click.prevent="onClick('excel')">
-        <i class="fa fa-file-excel me-2"></i> Excel
-      </a>
-      <a class="dropdown-item" href="#" @click.prevent="onClick('pdf')">
-        <i class="fa fa-file-pdf me-2"></i> PDF
-      </a>
-      <a class="dropdown-item" href="#" @click.prevent="onClick('json')">
-        <i class="fa fa-file-code me-2"></i> JSON
-      </a>
+    <button
+      type="button"
+      class="btn dropdown-toggle"
+      data-bs-toggle="dropdown"
+      aria-expanded="false"
+      :disabled="disabled"
+    >
+      <i class="fa fa-download me-2" aria-hidden="true"></i> Download
+    </button>
+    <div class="dropdown-menu dropdown-menu-end">
+      <button
+        v-for="item in availableFormats"
+        :key="item.key"
+        type="button"
+        class="dropdown-item"
+        @click="onClick(item.key)"
+      >
+        <i :class="`${item.icon} me-2`" aria-hidden="true"></i> {{ item.label }}
+      </button>
     </div>
   </div>
 </template>

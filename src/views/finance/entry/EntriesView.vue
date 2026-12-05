@@ -49,6 +49,23 @@ const onLimitChange = (l) => {
   load()
 }
 
+const sort = ref(null)
+const order = ref(null)
+const onSort = (field) => {
+  if (sort.value === field) {
+    order.value = order.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sort.value = field
+    order.value = 'asc'
+  }
+
+  metadata.value.sort = field
+  metadata.value.order = order.value
+  load()
+}
+
+const getSortClass = (field) => (sort.value === field ? order.value : '')
+
 const map = {
   description: 'Description',
   bookId: 'Book',
@@ -73,11 +90,29 @@ load()
 
     <CardTable>
       <TableHead>
-        <th>Description</th>
+        <th>
+          <button
+            type="button"
+            class="table-sort d-flex justify-content-between"
+            :class="getSortClass('description')"
+            @click="onSort('description')"
+          >
+            Description
+          </button>
+        </th>
         <th>Book</th>
         <th>Category</th>
         <th>Location</th>
-        <th>Created At</th>
+        <th>
+          <button
+            type="button"
+            class="table-sort d-flex justify-content-between"
+            :class="getSortClass('created_at')"
+            @click="onSort('created_at')"
+          >
+            Created At
+          </button>
+        </th>
       </TableHead>
       <TableBody :rows="entries" :map="map" />
     </CardTable>
