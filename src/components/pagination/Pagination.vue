@@ -24,9 +24,14 @@ const onChange = (targetPage) => {
 
 <template>
   <ul class="pagination m-0 ms-auto">
-    <li class="page-item" :class="page === 1 ? 'disabled' : ''">
-      <a class="page-link" href="#" @click.prevent="onChange(page - 1)">
-        <i class="fa fa-chevron-left"></i>
+    <li class="page-item" :class="page <= 1 ? 'disabled' : ''">
+      <a
+        class="page-link"
+        href="#"
+        aria-label="Previous page"
+        @click.prevent="onChange(page - 1)"
+      >
+        <i class="fa fa-chevron-left" aria-hidden="true"></i>
       </a>
     </li>
 
@@ -34,9 +39,9 @@ const onChange = (targetPage) => {
       <a class="page-link" href="#" @click.prevent="onChange(n)">{{ n }}</a>
     </li>
 
-    <li class="page-item" :class="page === pages ? 'disabled' : ''">
-      <a class="page-link" href="#" @click.prevent="onChange(page + 1)">
-        <i class="fa fa-chevron-right"></i>
+    <li class="page-item" :class="page >= pages ? 'disabled' : ''">
+      <a class="page-link" href="#" aria-label="Next page" @click.prevent="onChange(page + 1)">
+        <i class="fa fa-chevron-right" aria-hidden="true"></i>
       </a>
     </li>
   </ul>

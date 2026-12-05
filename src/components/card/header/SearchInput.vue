@@ -26,6 +26,9 @@ watch(
 
 watch(query, (val) => {
   clearTimeout(timeout)
+  if (val === (props.modelValue || '')) {
+    return
+  }
   timeout = setTimeout(() => {
     emit('update:modelValue', val)
     emit('search', val)
