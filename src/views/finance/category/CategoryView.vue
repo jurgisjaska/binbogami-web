@@ -1,5 +1,6 @@
 <script setup>
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CardHeader from '@/components/card/CardHeader.vue'
 import CategoryForm from '@/components/category/CategoryForm.vue'
 import moment from 'moment'
 import { computed, inject, ref, watch } from 'vue'
@@ -123,39 +124,28 @@ const onConfirmDelete = async () => {
 
 <template>
   <div class="category-view">
-    <div class="mb-3">
-      <RouterLink :to="{ name: 'categories' }" class="btn btn-link ps-0 text-secondary">
-        <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i> Back to Categories
-      </RouterLink>
-    </div>
-
     <div class="card">
-      <div class="card-header">
-        <div class="row align-items-center w-100">
-          <div class="col">
-            <h3 class="card-title mb-0">
-              {{ isEditMode ? 'Edit Category' : 'Create Category' }}
-            </h3>
-            <p class="text-secondary m-0">
-              {{
-                isEditMode
-                  ? 'Update category details, color, and icon'
-                  : 'Add a new category to organize your finance entries'
-              }}
-            </p>
-          </div>
-          <div v-if="isEditMode && !loading && !loadError" class="col-auto">
-            <button
-              type="button"
-              class="btn btn-outline-danger"
-              :disabled="submitting || deleting"
-              @click="deleteDialogOpen = true"
-            >
-              <i class="fa-solid fa-trash me-2" aria-hidden="true"></i> Delete
-            </button>
-          </div>
-        </div>
-      </div>
+      <CardHeader
+        :title="isEditMode ? 'Edit Category' : 'Create Category'"
+        :subtitle="
+          isEditMode
+            ? 'Update category details, color, and icon'
+            : 'Add a new category to organize your finance entries'
+        "
+      >
+        <RouterLink :to="{ name: 'categories' }" class="btn">
+          <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i> Back
+        </RouterLink>
+        <button
+          v-if="isEditMode && !loading && !loadError"
+          type="button"
+          class="btn btn-outline-danger"
+          :disabled="submitting || deleting"
+          @click="deleteDialogOpen = true"
+        >
+          <i class="fa-solid fa-trash me-2" aria-hidden="true"></i> Delete
+        </button>
+      </CardHeader>
 
       <div class="card-body">
         <div v-if="loading" class="text-center py-5">

@@ -461,12 +461,12 @@ const onSubmit = () => {
 
 .color-swatch.is-selected {
   box-shadow:
-    0 0 0 2px var(--tblr-bg-surface, #ffffff),
-    0 0 0 4px var(--tblr-primary, #206bc4);
+    0 0 0 2px var(--bg-surface, #ffffff),
+    0 0 0 4px var(--primary, #206bc4);
 }
 
 .color-swatch:focus-visible {
-  outline: 2px solid var(--tblr-primary, #206bc4);
+  outline: 2px solid var(--primary, #206bc4);
   outline-offset: 2px;
 }
 
@@ -477,9 +477,9 @@ const onSubmit = () => {
   max-height: 13rem;
   overflow-y: auto;
   padding: 0.75rem;
-  border: 1px solid var(--tblr-border-color, #dce1e7);
-  border-radius: var(--tblr-border-radius, 4px);
-  background-color: var(--tblr-bg-surface, #ffffff);
+  border: 1px solid var(--border-color, #dce1e7);
+  border-radius: var(--border-radius, 4px);
+  background-color: var(--bg-surface, #ffffff);
 }
 
 .icon-picker-item {

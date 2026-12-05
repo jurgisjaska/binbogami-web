@@ -1,5 +1,11 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+
+const VARIANT_ICONS = {
+  danger: 'ti ti-alert-triangle',
+  warning: 'ti ti-alert-circle',
+  primary: 'ti ti-info-circle'
+}
 
 const props = defineProps({
   open: {
@@ -8,7 +14,7 @@ const props = defineProps({
   },
   title: {
     type: String,
-    default: 'Confirm action'
+    default: 'Are you sure?'
   },
   message: {
     type: String,
@@ -39,6 +45,8 @@ const dialogRef = ref(null)
 const cancelBtnRef = ref(null)
 const titleId = useId()
 const descId = useId()
+
+const iconClass = computed(() => VARIANT_ICONS[props.variant] || VARIANT_ICONS.danger)
 
 const isOutsideDialog = (event, dialog) => {
   const rect = dialog.getBoundingClientRect()
@@ -139,7 +147,7 @@ const onConfirm = () => {
 <template>
   <dialog
     ref="dialogRef"
-    class="confirm-dialog"
+    class="modal modal-blur modal-sm confirm-dialog"
     :closedby="loading ? 'none' : 'any'"
     :aria-labelledby="titleId"
     :aria-describedby="descId"
@@ -147,48 +155,59 @@ const onConfirm = () => {
     @close="onClose"
   >
     <div class="modal-content">
+      <button
+        type="button"
+        class="btn-close"
+        aria-label="Close"
+        :disabled="loading"
+        @click="onDismiss"
+      ></button>
       <div class="modal-status" :class="`bg-${variant}`"></div>
-      <div class="modal-header">
-        <h1 :id="titleId" class="modal-title h4 mb-0">{{ title }}</h1>
-        <button
-          type="button"
-          class="btn-close"
-          aria-label="Close"
-          :disabled="loading"
-          @click="onDismiss"
-        ></button>
-      </div>
-      <div class="modal-body">
-        <p :id="descId" class="text-secondary mb-0">
+      <div class="modal-body text-center py-4">
+        <i
+          class="icon mb-2 icon-lg"
+          :class="[iconClass, `text-${variant}`]"
+          aria-hidden="true"
+        ></i>
+        <h1 :id="titleId" class="h3 mb-2">{{ title }}</h1>
+        <div :id="descId" class="text-secondary">
           <slot>{{ message }}</slot>
-        </p>
+        </div>
       </div>
       <div class="modal-footer">
-        <button
-          ref="cancelBtnRef"
-          type="button"
-          class="btn me-auto"
-          autofocus
-          :disabled="loading"
-          @click="onDismiss"
-        >
-          {{ cancelLabel }}
-        </button>
-        <button
-          type="button"
-          class="btn"
-          :class="`btn-${variant}`"
-          :disabled="loading"
-          @click="onConfirm"
-        >
-          <span
-            v-if="loading"
-            class="spinner-border spinner-border-sm me-2"
-            role="status"
-            aria-hidden="true"
-          ></span>
-          {{ confirmLabel }}
-        </button>
+        <div class="w-100">
+          <div class="row">
+            <div class="col">
+              <button
+                ref="cancelBtnRef"
+                type="button"
+                class="btn w-100"
+                autofocus
+                :disabled="loading"
+                @click="onDismiss"
+              >
+                {{ cancelLabel }}
+              </button>
+            </div>
+            <div class="col">
+              <button
+                type="button"
+                class="btn w-100"
+                :class="`btn-${variant}`"
+                :disabled="loading"
+                @click="onConfirm"
+              >
+                <span
+                  v-if="loading"
+                  class="spinner-border spinner-border-sm me-2"
+                  role="status"
+                  aria-hidden="true"
+                ></span>
+                {{ confirmLabel }}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </dialog>
@@ -196,14 +215,20 @@ const onConfirm = () => {
 
 <style scoped>
 .confirm-dialog {
+  inset: 0;
+  margin: auto;
   padding: 0;
   border: 0;
-  border-radius: var(--tblr-modal-border-radius, 0.5rem);
   background: transparent;
-  width: min(28rem, calc(100vw - 2rem));
-  max-width: 100%;
+  width: min(var(--modal-width, 380px), calc(100vw - 2rem));
+  height: fit-content;
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
   overflow: visible;
-  box-shadow: var(--tblr-shadow-dropdown, 0 0.5rem 1.5rem rgba(0, 0, 0, 0.2));
+}
+
+.confirm-dialog[open] {
+  display: block;
 }
 
 .confirm-dialog:modal {
@@ -211,47 +236,7 @@ const onConfirm = () => {
 }
 
 .confirm-dialog::backdrop {
-  background-color: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
-}
-
-.confirm-dialog .modal-content {
-  position: relative;
-  overflow: hidden;
-  background-color: var(--tblr-bg-surface, #ffffff);
-  color: var(--tblr-body-color, inherit);
-  border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.1));
-  border-radius: var(--tblr-modal-border-radius, 0.5rem);
-}
-
-.confirm-dialog .modal-status {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-}
-
-.confirm-dialog .modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.1));
-}
-
-.confirm-dialog .modal-body {
-  padding: 1.25rem;
-}
-
-.confirm-dialog .modal-footer {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.25rem;
-  background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.02));
-  border-top: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.1));
 }
 </style>
