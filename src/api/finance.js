@@ -1,8 +1,8 @@
 import axios from 'axios'
 import applyCaseMiddleware from 'axios-case-converter'
 import router from '@/routers'
-import { useTokenStore } from '@/stores/token.js'
-import { useUserStore } from '@/stores/user.js'
+import {useTokenStore} from '@/stores/token.js'
+import {useUserStore} from '@/stores/user.js'
 
 const financeClient = applyCaseMiddleware(
   axios.create({
@@ -25,7 +25,7 @@ financeClient.interceptors.request.use(
   (error) => {
     return Promise.reject(error)
   }
-)
+);
 
 financeClient.interceptors.response.use(
   (response) => {
@@ -38,10 +38,19 @@ financeClient.interceptors.response.use(
 
       router.push('/signin')
     } else if (error.response?.status >= 500) {
-      router.push({ name: 'error_500' })
+      router.push({name: 'error_500'})
     }
     return Promise.reject(error)
   }
-)
+);
+
+// financeClient.interceptors.response.use().use(
+//   (response) => {
+//     // @todo format dates
+//   },
+//   (error) => {
+//     Promise.reject(error)
+//   },
+// );
 
 export default financeClient

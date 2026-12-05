@@ -88,3 +88,5 @@
 - Keep components focused and reusable.
 - Follow the existing API integration pattern using the shared Axios clients in `@/api`.
 - Always use Go when writing helper scripts for agents.
+- Follow Tabler design and style as close as possible, if components already styled do not invent new things.
+- When generating fixtures and other demo data always use Stargate SG-1 theme.
