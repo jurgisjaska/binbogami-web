@@ -15,6 +15,7 @@ import TableSelectAll from '@/components/card/table/TableSelectAll.vue'
 import TableSortableHeader from '@/components/card/table/TableSortableHeader.vue'
 import LimitSelect from '@/components/pagination/LimitSelect.vue'
 import Pagination from '@/components/pagination/Pagination.vue'
+import UserProfileLink from '@/components/user/UserProfileLink.vue'
 import { useResourceList } from '@/composables/useResourceList.js'
 import { formatDate } from '@/utils/date.js'
 import { computed, useSlots } from 'vue'
@@ -194,7 +195,7 @@ const getEditRoute = (row) => ({
               :order="order"
               @sort="onSort"
             />
-            <th v-else>{{ col.label }}</th>
+            <th v-else scope="col">{{ col.label }}</th>
           </template>
         </TableHead>
         <TableBody
@@ -226,6 +227,7 @@ const getEditRoute = (row) => ({
               >
                 {{ row.name }}
               </RouterLink>
+              <UserProfileLink v-else-if="col.key === 'createdBy'" :user="value" />
               <span v-else-if="col.key === 'createdAt'" class="text-secondary">
                 {{ formatDate(value) }}
               </span>

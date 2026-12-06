@@ -18,5 +18,14 @@ export default [
       layout: DashboardLayout,
       title: 'Settings'
     }
+  },
+  {
+    path: '/users/:user',
+    name: 'user_profile',
+    component: () => import('@/views/user/ProfileView.vue'),
+    meta: {
+      layout: DashboardLayout,
+      title: 'Profile'
+    }
   }
 ]

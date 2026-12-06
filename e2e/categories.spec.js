@@ -11,6 +11,7 @@ const INITIAL_CATEGORIES = [
     description: 'Supermarket and fresh produce',
     color: '#2fb344',
     icon: 'fa-solid fa-cart-shopping',
+    created_by: FIXTURE_USERS.JACK_ONEIL,
     created_at: '2026-01-15T10:30:00Z',
     updated_at: '2026-01-20T14:00:00Z'
   },
@@ -20,6 +21,7 @@ const INITIAL_CATEGORIES = [
     description: 'Electricity, water, and internet bills',
     color: '#f59f00',
     icon: 'fa-solid fa-bolt',
+    created_by: FIXTURE_USERS.SAMANTHA_CARTER,
     created_at: '2026-01-16T08:15:00Z',
     updated_at: '2026-01-16T08:15:00Z'
   },
@@ -29,10 +31,38 @@ const INITIAL_CATEGORIES = [
     description: 'Restaurants and coffee shops',
     color: '#d63939',
     icon: 'fa-solid fa-utensils',
+    created_by: FIXTURE_USERS.TEALC,
     created_at: '2026-01-17T19:45:00Z',
     updated_at: '2026-01-17T19:45:00Z'
   }
 ]
+
+const setupUsersApi = async (page) => {
+  const usersById = Object.fromEntries(
+    Object.values(FIXTURE_USERS).map((fixtureUser) => [fixtureUser.id, fixtureUser])
+  )
+
+  await page.route('**/v1/users/*', async (route) => {
+    const url = new URL(route.request().url())
+    const id = url.pathname.split('/').pop()
+    const matched = usersById[id]
+
+    if (!matched) {
+      await route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'user not found' })
+      })
+      return
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: matched })
+    })
+  })
+}
 
 const authenticatePage = async (page) => {
   await page.addInitScript(
@@ -115,6 +145,7 @@ const setupCategoriesApi = async (page, initialItems = INITIAL_CATEGORIES) => {
           description: payload.description || '',
           color: payload.color || '#206bc4',
           icon: payload.icon || 'fa-solid fa-tag',
+          created_by: FIXTURE_USERS.JACK_ONEIL,
           created_at: '2026-02-01T12:00:00Z',
           updated_at: '2026-02-01T12:00:00Z'
         }
@@ -219,6 +250,18 @@ test.describe('Categories List & CRUD Flows', () => {
     await expect(page.locator('tbody a.fw-medium', { hasText: 'Groceries' })).toBeVisible()
     await expect(page.locator('tbody a.fw-medium', { hasText: 'Utilities' })).toBeVisible()
     await expect(page.locator('tbody a.fw-medium', { hasText: 'Dining' })).toBeVisible()
+    await expect(page.getByRole('link', { name: "Jack O'Neil" })).toHaveAttribute(
+      'href',
+      `/users/${FIXTURE_USERS.JACK_ONEIL.id}`
+    )
+    await expect(page.getByRole('link', { name: 'Samantha Carter' })).toHaveAttribute(
+      'href',
+      `/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}`
+    )
+    await expect(page.getByRole('link', { name: "Teal'c Chulak" })).toHaveAttribute(
+      'href',
+      `/users/${FIXTURE_USERS.TEALC.id}`
+    )
 
     // Sort by Name ascending, then descending
     const nameSortBtn = page.getByRole('button', { name: 'Name' })
@@ -392,6 +435,16 @@ test.describe('Categories List & CRUD Flows', () => {
       page.getByRole('button', { name: 'CSV' }).click()
     ])
     expect(csvDownload.suggestedFilename()).toMatch(/^categories-\d{4}-\d{2}-\d{2}\.csv$/)
+    const csvStream = await csvDownload.createReadStream()
+    const csvChunks = []
+    for await (const chunk of csvStream) {
+      csvChunks.push(chunk)
+    }
+    const csvContent = Buffer.concat(csvChunks).toString('utf8')
+    expect(csvContent).toContain('Author')
+    expect(csvContent).toContain("Jack O'Neil")
+    expect(csvContent).toContain('Samantha Carter')
+    expect(csvContent).not.toContain('[object Object]')
 
     // Export JSON
     await page.getByRole('button', { name: 'Download' }).click()
@@ -400,5 +453,30 @@ test.describe('Categories List & CRUD Flows', () => {
       page.getByRole('button', { name: 'JSON' }).click()
     ])
     expect(jsonDownload.suggestedFilename()).toMatch(/^categories-\d{4}-\d{2}-\d{2}\.json$/)
+  })
+
+  test('should navigate to author user profile from category list and edit views', async ({
+    page
+  }) => {
+    await setupCategoriesApi(page)
+    await setupUsersApi(page)
+    await page.goto('/categories')
+
+    // Click author link in the categories table
+    await page.getByRole('link', { name: 'Samantha Carter' }).click()
+    await expect(page).toHaveURL(new RegExp(`/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}$`))
+    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 3 })).toBeVisible()
+    await expect(page.locator('input[value="samantha.carter@sgc.example.com"]')).toBeVisible()
+    await expect(page.locator('input[value="Major"]')).toBeVisible()
+
+    // Navigate to category edit page and click author link in card footer
+    await page.goto('/categories/cat-1')
+    const authorLink = page.locator('.card-footer').getByRole('link', { name: "Jack O'Neil" })
+    await expect(authorLink).toBeVisible()
+    await authorLink.click()
+
+    await expect(page).toHaveURL(new RegExp(`/users/${FIXTURE_USERS.JACK_ONEIL.id}$`))
+    await expect(page.getByRole('heading', { name: "Jack O'Neil", level: 3 })).toBeVisible()
+    await expect(page.locator('input[value="jack.oneil@sgc.example.com"]')).toBeVisible()
   })
 })

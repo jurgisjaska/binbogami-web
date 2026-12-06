@@ -9,10 +9,13 @@ const escapeCsvValue = (value) => {
   return str
 }
 
+const resolveCellValue = (row, col) =>
+  typeof col.format === 'function' ? col.format(row[col.key], row) : row[col.key]
+
 export const toCsv = (rows, columns) => {
   const header = columns.map((col) => escapeCsvValue(col.label)).join(',')
   const body = rows.map((row) =>
-    columns.map((col) => escapeCsvValue(row[col.key])).join(',')
+    columns.map((col) => escapeCsvValue(resolveCellValue(row, col))).join(',')
   )
   return '\uFEFF' + [header, ...body].join('\r\n')
 }
@@ -21,7 +24,7 @@ export const toJson = (rows, columns) => {
   const projected = rows.map((row) => {
     const obj = {}
     for (const col of columns) {
-      obj[col.key] = row[col.key] ?? null
+      obj[col.key] = resolveCellValue(row, col) ?? null
     }
     return obj
   })

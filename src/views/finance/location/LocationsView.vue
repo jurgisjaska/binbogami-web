@@ -1,10 +1,12 @@
 <script setup>
 import ResourceListPage from '@/components/finance/ResourceListPage.vue'
+import { formatUserName } from '@/utils/user.js'
 
 const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'address', label: 'Address' },
   { key: 'description', label: 'Description' },
+  { key: 'createdBy', label: 'Author', sortable: false },
   { key: 'createdAt', label: 'Created At', sortKey: 'created_at' }
 ]
 
@@ -13,6 +15,7 @@ const EXPORT_COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'address', label: 'Address' },
   { key: 'description', label: 'Description' },
+  { key: 'createdBy', label: 'Author', format: (value) => formatUserName(value) },
   { key: 'createdAt', label: 'Created At' }
 ]
 </script>
