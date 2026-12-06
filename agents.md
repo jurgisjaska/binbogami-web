@@ -90,3 +90,4 @@
 - Always use Go when writing helper scripts for agents.
 - Follow Tabler design and style as close as possible, if components already styled do not invent new things.
 - When generating fixtures and other demo data always use Stargate SG-1 theme.
+- When visual inspection in the browser requires signing in, use the backend fixture accounts from https://github.com/jurgisjaska/binbogami (mirrored in `e2e/fixtures/users.js`).

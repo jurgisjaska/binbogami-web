@@ -3,12 +3,46 @@
 import { useTokenStore } from '@/stores/token.js'
 import { useUserStore } from '@/stores/user.js'
 import { computed } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 const userStore = useUserStore()
 const tokenStore = useTokenStore()
+const route = useRoute()
 const router = useRouter()
 const user = computed(() => userStore.get)
+
+const navItems = [
+  {
+    name: 'dashboard',
+    label: 'Dashboard',
+    icon: 'ti ti-layout-dashboard',
+    isActive: (currentRoute) => currentRoute.name === 'dashboard'
+  },
+  {
+    name: 'books',
+    label: 'Books',
+    icon: 'ti ti-book',
+    isActive: (currentRoute) => currentRoute.meta.navigation === 'books'
+  },
+  {
+    name: 'locations',
+    label: 'Locations',
+    icon: 'ti ti-map-pin',
+    isActive: (currentRoute) => currentRoute.meta.navigation === 'locations'
+  },
+  {
+    name: 'categories',
+    label: 'Categories',
+    icon: 'ti ti-tags',
+    isActive: (currentRoute) => currentRoute.meta.navigation === 'categories'
+  },
+  {
+    name: 'entries',
+    label: 'Entries',
+    icon: 'ti ti-receipt',
+    isActive: (currentRoute) => currentRoute.meta.navigation === 'entries'
+  }
+]
 
 const signout = () => {
   tokenStore.clear()
@@ -37,20 +71,22 @@ const signout = () => {
         class="navbar-nav col-12 col-lg-auto me-lg-auto mb-2 justify-content-center mb-md-0"
         v-if="user"
       >
-        <li class="nav-item" :class="$route.name === 'dashboard' ? 'active' : ''">
-          <RouterLink class="nav-link" :to="{ name: 'dashboard' }">Dashboard</RouterLink>
-        </li>
-        <li class="nav-item" :class="$route.meta.navigation === 'books' ? 'active' : ''">
-          <RouterLink class="nav-link" :to="{ name: 'books' }">Books</RouterLink>
-        </li>
-        <li class="nav-item" :class="$route.meta.navigation === 'locations' ? 'active' : ''">
-          <RouterLink class="nav-link" :to="{ name: 'locations' }">Locations</RouterLink>
-        </li>
-        <li class="nav-item" :class="$route.meta.navigation === 'categories' ? 'active' : ''">
-          <RouterLink class="nav-link" :to="{ name: 'categories' }">Categories</RouterLink>
-        </li>
-        <li class="nav-item" :class="$route.meta.navigation === 'entries' ? 'active' : ''">
-          <RouterLink class="nav-link" :to="{ name: 'entries' }">Entries</RouterLink>
+        <li
+          v-for="item in navItems"
+          :key="item.name"
+          class="nav-item"
+          :class="{ active: item.isActive(route) }"
+        >
+          <RouterLink
+            class="nav-link"
+            :to="{ name: item.name }"
+            :aria-current="item.isActive(route) ? 'page' : undefined"
+          >
+            <span class="nav-link-icon" aria-hidden="true">
+              <i class="icon" :class="item.icon"></i>
+            </span>
+            <span class="nav-link-title">{{ item.label }}</span>
+          </RouterLink>
         </li>
       </ul>
 
@@ -65,7 +101,7 @@ const signout = () => {
               aria-label="Enable dark mode"
               data-bs-original-title="Enable dark mode"
             >
-              <i class="fa icon icon-2 fa-moon"></i>
+              <i class="ti ti-moon icon" aria-hidden="true"></i>
             </a>
             <a
               href="?theme=light"
@@ -75,7 +111,7 @@ const signout = () => {
               aria-label="Enable light mode"
               data-bs-original-title="Enable light mode"
             >
-              <i class="fa icon icon-2 fa-sun"></i>
+              <i class="ti ti-sun icon" aria-hidden="true"></i>
             </a>
           </div>
           <div class="nav-item dropdown d-none d-md-flex">
@@ -88,7 +124,7 @@ const signout = () => {
               data-bs-auto-close="outside"
               @click.prevent
             >
-              <i class="fa icon icon-2 fa-bell"></i>
+              <i class="ti ti-bell icon" aria-hidden="true"></i>
               <span class="badge bg-red"></span>
             </a>
             <div class="dropdown-menu dropdown-menu-arrow dropdown-menu-end dropdown-menu-card">
@@ -121,14 +157,20 @@ const signout = () => {
             </a>
             <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow">
               <RouterLink class="dropdown-item" :to="{ name: 'users_profile' }">
-                <i class="fa-solid fa-user"></i> Profile
+                <i class="ti ti-user icon dropdown-item-icon" aria-hidden="true"></i>
+                Profile
               </RouterLink>
               <div class="dropdown-divider"></div>
               <RouterLink class="dropdown-item" :to="{ name: 'users_settings' }">
-                <i class="fa-solid fa-gear"></i> Settings
+                <i class="ti ti-settings icon dropdown-item-icon" aria-hidden="true"></i>
+                Settings
               </RouterLink>
               <a class="dropdown-item text-danger" @click.prevent="signout">
-                <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+                <i
+                  class="ti ti-logout icon dropdown-item-icon text-danger"
+                  aria-hidden="true"
+                ></i>
+                Sign Out
               </a>
             </div>
           </div>
@@ -150,5 +192,15 @@ const signout = () => {
 <style scoped>
 .navbar-brand img {
   max-height: 32px;
+}
+
+.nav-link-icon .icon {
+  display: block;
+  line-height: 1;
+}
+
+.nav-item.active .nav-link {
+  --tblr-nav-link-icon-color: currentColor;
+  --tblr-nav-link-hover-icon-color: currentColor;
 }
 </style>
