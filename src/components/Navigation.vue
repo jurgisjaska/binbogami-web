@@ -160,11 +160,21 @@ const signout = () => {
                 <i class="ti ti-user icon dropdown-item-icon" aria-hidden="true"></i>
                 Profile
               </RouterLink>
-              <div class="dropdown-divider"></div>
               <RouterLink class="dropdown-item" :to="{ name: 'users_settings' }">
                 <i class="ti ti-settings icon dropdown-item-icon" aria-hidden="true"></i>
                 Settings
               </RouterLink>
+              <div class="dropdown-divider"></div>
+              <RouterLink
+                class="dropdown-item"
+                :class="{ active: route.meta.navigation === 'workspace' }"
+                :aria-current="route.meta.navigation === 'workspace' ? 'page' : undefined"
+                :to="{ name: 'workspace' }"
+              >
+                <i class="ti ti-building-cog icon dropdown-item-icon" aria-hidden="true"></i>
+                Workspace Administration
+              </RouterLink>
+              <div class="dropdown-divider"></div>
               <a class="dropdown-item text-danger" @click.prevent="signout">
                 <i
                   class="ti ti-logout icon dropdown-item-icon text-danger"

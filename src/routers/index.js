@@ -11,6 +11,7 @@ import entryRoutes from './entry.js'
 import errorRoutes from './error.js'
 import locationRoutes from './location.js'
 import userRoutes from './user.js'
+import workspaceRoutes from './workspace.js'
 
 // @todo add before checks for the token
 
@@ -47,6 +48,7 @@ const router = createRouter({
     },
     ...authRoutes,
     ...userRoutes,
+    ...workspaceRoutes,
     ...bookRoutes,
     ...categoryRoutes,
     ...entryRoutes,
