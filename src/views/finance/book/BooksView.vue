@@ -56,10 +56,6 @@ const dirtyTabs = reactive({
   open: false,
   closed: false
 })
-const tabTotals = reactive({
-  open: null,
-  closed: null
-})
 
 const idPrefix = useId()
 const tabIds = {
@@ -141,12 +137,6 @@ const onChildError = (message) => {
   error.value = message
 }
 
-const onTabLoaded = (tabId, { total, filtered }) => {
-  if (!filtered) {
-    tabTotals[tabId] = total
-  }
-}
-
 const requestCloseBook = (book) => {
   pendingCloseBook.value = book
   closeDialogOpen.value = true
@@ -172,7 +162,6 @@ const onConfirmClose = async () => {
 
     if (openedTabs.closed) {
       dirtyTabs.closed = true
-      tabTotals.closed = null
     }
 
     notice.value = `Book "${target.name}" closed successfully.`
@@ -239,13 +228,6 @@ onMounted(() => {
           >
             <i :class="[tab.icon, 'icon me-2']" aria-hidden="true"></i>
             <span>{{ tab.label }}</span>
-            <span
-              v-if="tabTotals[tab.id] !== null"
-              class="badge ms-2"
-              :class="activeTab === tab.id ? 'bg-primary-lt' : 'bg-secondary-lt'"
-            >
-              {{ tabTotals[tab.id] }}
-            </span>
           </button>
         </li>
       </ul>
@@ -277,7 +259,6 @@ onMounted(() => {
             :inline-alerts="false"
             @notice="onChildNotice"
             @error="onChildError"
-            @loaded="onTabLoaded('open', $event)"
           >
             <template #description="{ value }">
               <span
@@ -328,7 +309,6 @@ onMounted(() => {
             :inline-alerts="false"
             @notice="onChildNotice"
             @error="onChildError"
-            @loaded="onTabLoaded('closed', $event)"
           >
             <template #description="{ value }">
               <span

@@ -104,7 +104,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['notice', 'error', 'loaded'])
+const emit = defineEmits(['notice', 'error'])
 
 const slots = useSlots()
 
@@ -160,15 +160,6 @@ watch(notice, (value) => {
 watch(error, (value) => {
   if (value) {
     emit('error', value)
-  }
-})
-
-watch(loading, (isLoading, wasLoading) => {
-  if (wasLoading && !isLoading && loaded.value) {
-    emit('loaded', {
-      total: typeof metadata.value.total === 'number' ? metadata.value.total : items.value.length,
-      filtered: Boolean(searchQuery.value)
-    })
   }
 })
 

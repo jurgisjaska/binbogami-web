@@ -288,9 +288,11 @@ test.describe('Books Tabbed List & CRUD Flows', () => {
     const apiMock = await setupBooksApi(page)
     await page.goto('/books')
 
-    const openTab = page.getByRole('tab', { name: /Open/ })
-    const closedTab = page.getByRole('tab', { name: /Closed/ })
+    const openTab = page.getByRole('tab', { name: 'Open', exact: true })
+    const closedTab = page.getByRole('tab', { name: 'Closed', exact: true })
 
+    await expect(openTab).toHaveText('Open')
+    await expect(closedTab).toHaveText('Closed')
     await expect(openTab).toHaveAttribute('aria-selected', 'true')
     await expect(closedTab).toHaveAttribute('aria-selected', 'false')
 
