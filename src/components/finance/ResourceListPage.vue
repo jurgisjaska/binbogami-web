@@ -1,0 +1,276 @@
+<script setup>
+import AlertBanner from '@/components/AlertBanner.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CardFooter from '@/components/card/CardFooter.vue'
+import CardHeader from '@/components/card/CardHeader.vue'
+import CardTable from '@/components/card/CardTable.vue'
+import DownloadDropdown from '@/components/card/header/DownloadDropdown.vue'
+import SearchInput from '@/components/card/header/SearchInput.vue'
+import TableBody from '@/components/card/table/TableBody.vue'
+import TableBulkActions from '@/components/card/table/TableBulkActions.vue'
+import TableEmptyState from '@/components/card/table/TableEmptyState.vue'
+import TableHead from '@/components/card/table/TableHead.vue'
+import TableRowActions from '@/components/card/table/TableRowActions.vue'
+import TableSelectAll from '@/components/card/table/TableSelectAll.vue'
+import TableSortableHeader from '@/components/card/table/TableSortableHeader.vue'
+import LimitSelect from '@/components/pagination/LimitSelect.vue'
+import Pagination from '@/components/pagination/Pagination.vue'
+import { useResourceList } from '@/composables/useResourceList.js'
+import { formatDate } from '@/utils/date.js'
+import { computed, useSlots } from 'vue'
+import { RouterLink } from 'vue-router'
+
+const props = defineProps({
+  endpoint: {
+    type: String,
+    required: true
+  },
+  title: {
+    type: String,
+    required: true
+  },
+  singular: {
+    type: String,
+    required: true
+  },
+  plural: {
+    type: String,
+    required: true
+  },
+  createLabel: {
+    type: String,
+    required: true
+  },
+  createRouteName: {
+    type: String,
+    required: true
+  },
+  editRouteName: {
+    type: String,
+    required: true
+  },
+  editRouteParam: {
+    type: String,
+    required: true
+  },
+  columns: {
+    type: Array,
+    required: true
+  },
+  exportColumns: {
+    type: Array,
+    default: () => []
+  },
+  exportFilename: {
+    type: String,
+    default: ''
+  },
+  exportFormats: {
+    type: Array,
+    default: () => ['csv', 'json']
+  },
+  pageClass: {
+    type: String,
+    default: ''
+  },
+  cardClass: {
+    type: String,
+    default: ''
+  }
+})
+
+const slots = useSlots()
+
+const {
+  items,
+  metadata,
+  searchQuery,
+  sort,
+  order,
+  loading,
+  error,
+  notice,
+  selectedIds,
+  allSelected,
+  someSelected,
+  subtitle,
+  deleteDialogOpen,
+  deleteMode,
+  pendingItem,
+  deleting,
+  deleteDialogTitle,
+  onSearch,
+  clearSearch,
+  onDownload,
+  onLimitChange,
+  onPageChange,
+  onSort,
+  onToggleSelectAll,
+  onToggleSelectRow,
+  clearSelection,
+  requestDeleteSingle,
+  requestDeleteBulk,
+  onConfirmDelete
+} = useResourceList({
+  endpoint: props.endpoint,
+  singular: props.singular,
+  plural: props.plural,
+  exportColumns: props.exportColumns,
+  exportFilename: props.exportFilename || props.plural
+})
+
+const hasPrepend = computed(() => Boolean(slots.prepend))
+const columnMap = computed(() =>
+  Object.fromEntries(props.columns.map((col) => [col.key, col.label]))
+)
+const emptyColspan = computed(() => 2 + (hasPrepend.value ? 1 : 0) + props.columns.length)
+const createTo = computed(() => ({ name: props.createRouteName }))
+const getEditRoute = (row) => ({
+  name: props.editRouteName,
+  params: { [props.editRouteParam]: row.id }
+})
+</script>
+
+<template>
+  <div :class="pageClass">
+    <AlertBanner
+      v-if="notice"
+      variant="success"
+      :message="notice"
+      dismissible
+      dismiss-label="Dismiss notification"
+      @dismiss="notice = null"
+    />
+
+    <AlertBanner
+      v-if="error"
+      variant="danger"
+      :message="error"
+      dismissible
+      dismiss-label="Dismiss error"
+      @dismiss="error = null"
+    />
+
+    <div class="card" :class="cardClass">
+      <CardHeader :title="title" :subtitle="subtitle">
+        <SearchInput v-model="searchQuery" @search="onSearch" />
+        <DownloadDropdown
+          v-if="exportColumns.length > 0"
+          :formats="exportFormats"
+          :disabled="items.length === 0"
+          @download="onDownload"
+        />
+        <RouterLink class="btn btn-primary" :to="createTo">
+          <i class="fa fa-plus me-2" aria-hidden="true"></i> {{ createLabel }}
+        </RouterLink>
+      </CardHeader>
+
+      <TableBulkActions
+        :selected-count="selectedIds.length"
+        :singular="singular"
+        :plural="plural"
+        @clear="clearSelection"
+        @delete="requestDeleteBulk"
+      />
+
+      <CardTable>
+        <TableHead>
+          <template #select>
+            <TableSelectAll
+              :checked="allSelected"
+              :indeterminate="someSelected"
+              :disabled="items.length === 0 || loading"
+              :aria-label="`Select all ${plural}`"
+              @change="onToggleSelectAll"
+            />
+          </template>
+          <th v-if="hasPrepend" class="w-1"></th>
+          <template v-for="col in columns" :key="col.key">
+            <TableSortableHeader
+              v-if="col.sortable !== false"
+              :field="col.sortKey || col.key"
+              :label="col.label"
+              :sort="sort"
+              :order="order"
+              @sort="onSort"
+            />
+            <th v-else>{{ col.label }}</th>
+          </template>
+        </TableHead>
+        <TableBody
+          :rows="loading ? [] : items"
+          :map="columnMap"
+          :selected-ids="selectedIds"
+          @toggle-select="onToggleSelectRow"
+        >
+          <template #empty>
+            <TableEmptyState
+              :colspan="emptyColspan"
+              :loading="loading"
+              :search-query="searchQuery"
+              :plural="plural"
+              :create-label="createLabel"
+              :create-to="createTo"
+              @clear-search="clearSearch"
+            />
+          </template>
+          <template v-if="hasPrepend" #prepend="{ row }">
+            <slot name="prepend" :row="row" />
+          </template>
+          <template v-for="col in columns" :key="col.key" #[col.key]="{ row, value }">
+            <slot :name="col.key" :row="row" :value="value">
+              <RouterLink
+                v-if="col.key === 'name'"
+                :to="getEditRoute(row)"
+                class="text-reset fw-medium"
+              >
+                {{ row.name }}
+              </RouterLink>
+              <span v-else-if="col.key === 'createdAt'" class="text-secondary">
+                {{ formatDate(value) }}
+              </span>
+              <template v-else>{{ value || '—' }}</template>
+            </slot>
+          </template>
+          <template #append="{ row }">
+            <TableRowActions
+              :edit-to="getEditRoute(row)"
+              :item-name="row.name"
+              @delete="requestDeleteSingle(row)"
+            />
+          </template>
+        </TableBody>
+      </CardTable>
+
+      <CardFooter>
+        <div class="col-auto d-flex align-items-center">
+          <LimitSelect v-model="metadata.limit" @change="onLimitChange" />
+        </div>
+        <div class="col-auto">
+          <Pagination :page="metadata.page" :pages="metadata.pages || 1" @change="onPageChange" />
+        </div>
+      </CardFooter>
+    </div>
+
+    <ConfirmDialog
+      v-model:open="deleteDialogOpen"
+      :title="deleteDialogTitle"
+      confirm-label="Delete"
+      variant="danger"
+      :loading="deleting"
+      @confirm="onConfirmDelete"
+    >
+      <template v-if="deleteMode === 'bulk'">
+        Are you sure you want to delete
+        <strong>
+          {{ selectedIds.length }}
+          {{ selectedIds.length === 1 ? `selected ${singular}` : `selected ${plural}` }} </strong
+        >? This action cannot be undone.
+      </template>
+      <template v-else>
+        Are you sure you want to delete <strong>{{ pendingItem?.name }}</strong>? This action cannot
+        be undone.
+      </template>
+    </ConfirmDialog>
+  </div>
+</template>

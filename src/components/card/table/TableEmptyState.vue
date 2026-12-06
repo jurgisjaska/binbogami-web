@@ -1,0 +1,61 @@
+<script setup>
+import { RouterLink } from 'vue-router'
+
+defineProps({
+  colspan: {
+    type: Number,
+    required: true
+  },
+  loading: {
+    type: Boolean,
+    default: false
+  },
+  searchQuery: {
+    type: String,
+    default: ''
+  },
+  plural: {
+    type: String,
+    required: true
+  },
+  createLabel: {
+    type: String,
+    required: true
+  },
+  createTo: {
+    type: [String, Object],
+    required: true
+  }
+})
+
+const emit = defineEmits(['clear-search'])
+</script>
+
+<template>
+  <tr>
+    <td :colspan="colspan" class="text-center py-5 text-secondary">
+      <template v-if="loading">
+        <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
+          <span class="visually-hidden">Loading {{ plural }}...</span>
+        </div>
+        Loading {{ plural }}...
+      </template>
+      <template v-else-if="searchQuery">
+        <div class="mb-2">No {{ plural }} match "{{ searchQuery }}".</div>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary"
+          @click="emit('clear-search')"
+        >
+          Clear search
+        </button>
+      </template>
+      <template v-else>
+        <div class="mb-2">No {{ plural }} found yet.</div>
+        <RouterLink :to="createTo" class="btn btn-sm btn-primary">
+          <i class="fa fa-plus me-1" aria-hidden="true"></i> {{ createLabel }}
+        </RouterLink>
+      </template>
+    </td>
+  </tr>
+</template>
