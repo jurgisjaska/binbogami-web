@@ -31,7 +31,7 @@ const ariaSort = computed(() => {
 </script>
 
 <template>
-  <th :aria-sort="ariaSort">
+  <th scope="col" :aria-sort="ariaSort">
     <button
       type="button"
       class="table-sort d-flex justify-content-between"

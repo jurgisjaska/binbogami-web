@@ -1,6 +1,7 @@
 <script setup>
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CardHeader from '@/components/card/CardHeader.vue'
+import UserProfileLink from '@/components/user/UserProfileLink.vue'
 import { useResourceForm } from '@/composables/useResourceForm.js'
 import { formatDate } from '@/utils/date.js'
 import { computed } from 'vue'
@@ -148,9 +149,17 @@ const submitLabel = computed(() =>
       </div>
 
       <div
-        v-if="isEditMode && !loading && !loadError && (item.createdAt || item.updatedAt)"
+        v-if="
+          isEditMode &&
+          !loading &&
+          !loadError &&
+          (item.createdBy || item.createdAt || item.updatedAt)
+        "
         class="card-footer text-secondary small d-flex flex-wrap gap-3"
       >
+        <span v-if="item.createdBy">
+          <strong>Author:</strong> <UserProfileLink :user="item.createdBy" />
+        </span>
         <span v-if="item.createdAt">
           <strong>Created:</strong> {{ formatDate(item.createdAt) }}
         </span>
