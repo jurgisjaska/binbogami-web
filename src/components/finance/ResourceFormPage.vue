@@ -59,6 +59,14 @@ const props = defineProps({
   pageClass: {
     type: String,
     default: ''
+  },
+  itemLabel: {
+    type: Function,
+    default: (item) => item?.name || ''
+  },
+  showDelete: {
+    type: Boolean,
+    default: true
   }
 })
 
@@ -81,7 +89,8 @@ const {
   routeParam: props.routeParam,
   listRouteName: props.listRouteName,
   singular: props.singular,
-  defaultData: props.defaultData
+  defaultData: props.defaultData,
+  getItemLabel: props.itemLabel
 })
 
 const slots = useSlots()
@@ -90,6 +99,7 @@ const listTo = computed(() => ({ name: props.listRouteName }))
 const submitLabel = computed(() =>
   isEditMode.value ? props.editSubmitLabel : props.createSubmitLabel
 )
+const resolvedItemLabel = computed(() => (item.value ? props.itemLabel(item.value) || '' : ''))
 
 defineExpose({
   item,
@@ -120,7 +130,7 @@ defineExpose({
           :deleting="deleting"
         />
         <button
-          v-if="isEditMode && !loading && !loadError"
+          v-if="showDelete && isEditMode && !loading && !loadError"
           type="button"
           class="btn btn-outline-danger"
           :disabled="submitting || deleting"
@@ -197,8 +207,9 @@ defineExpose({
       :loading="deleting"
       @confirm="onConfirmDelete"
     >
-      Are you sure you want to delete <strong>{{ item.name }}</strong>? This action cannot be
-      undone.
+      Are you sure you want to delete
+      <strong v-if="resolvedItemLabel">{{ resolvedItemLabel }}</strong>
+      <template v-else>this {{ singular }}</template>? This action cannot be undone.
     </ConfirmDialog>
   </div>
 </template>

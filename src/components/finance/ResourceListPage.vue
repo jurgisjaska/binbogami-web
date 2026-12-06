@@ -101,6 +101,26 @@ const props = defineProps({
   emptyMessage: {
     type: String,
     default: ''
+  },
+  itemLabel: {
+    type: Function,
+    default: (row) => row?.name || ''
+  },
+  fixedLayout: {
+    type: Boolean,
+    default: false
+  },
+  tableMinWidth: {
+    type: String,
+    default: ''
+  },
+  selectColumnWidth: {
+    type: String,
+    default: '3.25rem'
+  },
+  actionsColumnWidth: {
+    type: String,
+    default: '6.5rem'
   }
 })
 
@@ -148,7 +168,8 @@ const {
   exportFilename: props.exportFilename || props.plural,
   extraParams: () => props.queryParams,
   immediate: props.immediate,
-  readHistoryNotice: props.inlineAlerts
+  readHistoryNotice: props.inlineAlerts,
+  getItemLabel: props.itemLabel
 })
 
 watch(notice, (value) => {
@@ -177,12 +198,19 @@ const effectiveShowEmptyCreate = computed(() =>
 const columnMap = computed(() =>
   Object.fromEntries(props.columns.map((col) => [col.key, col.label]))
 )
+const cellClasses = computed(() =>
+  Object.fromEntries(
+    props.columns.filter((col) => col.cellClass).map((col) => [col.key, col.cellClass])
+  )
+)
 const emptyColspan = computed(() => 2 + (hasPrepend.value ? 1 : 0) + props.columns.length)
 const createTo = computed(() => ({ name: props.createRouteName }))
 const getEditRoute = (row) => ({
   name: props.editRouteName,
   params: { [props.editRouteParam]: row.id }
 })
+const resolveItemLabel = (row) => (row ? props.itemLabel(row) || '' : '')
+const pendingItemLabel = computed(() => resolveItemLabel(pendingItem.value))
 </script>
 
 <template>
@@ -227,7 +255,19 @@ const getEditRoute = (row) => ({
         @delete="requestDeleteBulk"
       />
 
-      <CardTable>
+      <CardTable :caption="title" :fixed-layout="fixedLayout" :min-width="tableMinWidth">
+        <template v-if="fixedLayout" #colgroup>
+          <colgroup>
+            <col :style="{ width: selectColumnWidth }" />
+            <col v-if="hasPrepend" style="width: 3.5rem" />
+            <col
+              v-for="col in columns"
+              :key="col.key"
+              :style="col.width ? { width: col.width } : undefined"
+            />
+            <col :style="{ width: actionsColumnWidth }" />
+          </colgroup>
+        </template>
         <TableHead>
           <template #select>
             <TableSelectAll
@@ -246,15 +286,18 @@ const getEditRoute = (row) => ({
               :label="col.label"
               :sort="sort"
               :order="order"
+              :align="col.align || 'start'"
+              :class="col.headerClass"
               @sort="onSort"
             />
-            <th v-else scope="col">{{ col.label }}</th>
+            <th v-else scope="col" :class="col.headerClass">{{ col.label }}</th>
           </template>
         </TableHead>
         <TableBody
           :rows="loading ? [] : items"
           :map="columnMap"
           :selected-ids="selectedIds"
+          :cell-classes="cellClasses"
           @toggle-select="onToggleSelectRow"
         >
           <template #empty>
@@ -279,10 +322,16 @@ const getEditRoute = (row) => ({
                 v-if="col.key === 'name'"
                 :to="getEditRoute(row)"
                 class="text-reset fw-medium"
+                :class="{ 'd-block text-truncate': fixedLayout }"
+                :title="fixedLayout ? row.name : undefined"
               >
                 {{ row.name }}
               </RouterLink>
-              <UserProfileLink v-else-if="col.key === 'createdBy'" :user="value" />
+              <UserProfileLink
+                v-else-if="col.key === 'createdBy'"
+                :user="value"
+                :class="{ 'd-block text-truncate': fixedLayout }"
+              />
               <span v-else-if="col.key === 'createdAt'" class="text-secondary">
                 {{ formatDate(value) }}
               </span>
@@ -292,7 +341,7 @@ const getEditRoute = (row) => ({
           <template #append="{ row }">
             <TableRowActions
               :edit-to="getEditRoute(row)"
-              :item-name="row.name"
+              :item-name="resolveItemLabel(row) || singular"
               @delete="requestDeleteSingle(row)"
             >
               <template #between>
@@ -329,8 +378,10 @@ const getEditRoute = (row) => ({
         >? This action cannot be undone.
       </template>
       <template v-else>
-        Are you sure you want to delete <strong>{{ pendingItem?.name }}</strong>? This action cannot
-        be undone.
+        Are you sure you want to delete
+        <strong v-if="pendingItemLabel">{{ pendingItemLabel }}</strong>
+        <template v-else>this {{ singular }}</template
+        >? This action cannot be undone.
       </template>
     </ConfirmDialog>
   </div>

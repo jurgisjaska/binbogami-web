@@ -239,6 +239,13 @@ test.describe('Locations List & CRUD Flows', () => {
 
     await expect(page.getByRole('heading', { name: 'Locations', level: 3 })).toBeVisible()
     await expect(page.getByText('3 locations')).toBeVisible()
+
+    // Verify table fits inside container without horizontal overflow at desktop viewport
+    const overflow = await page.locator('.table-responsive').evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth
+    }))
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth)
     await expect(
       page.locator('tbody a.fw-medium', { hasText: 'Cheyenne Mountain Complex' })
     ).toBeVisible()

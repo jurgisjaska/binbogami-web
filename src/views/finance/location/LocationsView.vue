@@ -3,11 +3,11 @@ import ResourceListPage from '@/components/finance/ResourceListPage.vue'
 import { formatUserName } from '@/utils/user.js'
 
 const COLUMNS = [
-  { key: 'name', label: 'Name' },
+  { key: 'name', label: 'Name', width: '22%' },
   { key: 'address', label: 'Address' },
   { key: 'description', label: 'Description' },
-  { key: 'createdBy', label: 'Author', sortable: false },
-  { key: 'createdAt', label: 'Created At', sortKey: 'created_at' }
+  { key: 'createdBy', label: 'Author', sortable: false, width: '9rem' },
+  { key: 'createdAt', label: 'Created At', sortKey: 'created_at', width: '9.5rem' }
 ]
 
 const EXPORT_COLUMNS = [
@@ -33,28 +33,20 @@ const EXPORT_COLUMNS = [
     :columns="COLUMNS"
     :export-columns="EXPORT_COLUMNS"
     export-filename="locations"
+    fixed-layout
+    table-min-width="960px"
     page-class="locations-page"
     card-class="locations"
   >
     <template #address="{ value }">
-      <span class="text-secondary d-inline-block text-truncate location-address" :title="value">
+      <span class="text-secondary d-block text-truncate" :title="value || undefined">
         {{ value || '—' }}
       </span>
     </template>
     <template #description="{ value }">
-      <span class="text-secondary d-inline-block text-truncate location-description" :title="value">
+      <span class="text-secondary d-block text-truncate" :title="value || undefined">
         {{ value || '—' }}
       </span>
     </template>
   </ResourceListPage>
 </template>
-
-<style scoped>
-.location-address {
-  max-width: 18rem;
-}
-
-.location-description {
-  max-width: 22rem;
-}
-</style>
