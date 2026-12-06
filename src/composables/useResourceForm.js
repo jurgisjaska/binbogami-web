@@ -9,13 +9,20 @@ export function useResourceForm({
   listRouteName,
   singular,
   defaultData,
-  apiKey = 'financeApi'
+  apiKey = 'financeApi',
+  getItemLabel = (item) => item?.name || ''
 }) {
   const api = inject(apiKey)
   const route = useRoute()
   const router = useRouter()
 
   const singularLabel = capitalize(singular)
+  const formatNotice = (action, source) => {
+    const label = getItemLabel(source)
+    return label
+      ? `${singularLabel} "${label}" ${action} successfully.`
+      : `${singularLabel} ${action} successfully.`
+  }
 
   const itemId = computed(() => route.params[routeParam] || null)
   const isEditMode = computed(() => Boolean(itemId.value))
@@ -73,13 +80,13 @@ export function useResourceForm({
         await api.put(`${endpoint}/${itemId.value}`, payload)
         await router.push({
           name: listRouteName,
-          state: { notice: `${singularLabel} "${payload.name}" updated successfully.` }
+          state: { notice: formatNotice('updated', payload) }
         })
       } else {
         await api.post(endpoint, payload)
         await router.push({
           name: listRouteName,
-          state: { notice: `${singularLabel} "${payload.name}" created successfully.` }
+          state: { notice: formatNotice('created', payload) }
         })
       }
     } catch (e) {
@@ -103,10 +110,9 @@ export function useResourceForm({
     try {
       await api.delete(`${endpoint}/${itemId.value}`)
       deleteDialogOpen.value = false
-      const deletedName = item.value.name || singularLabel
       await router.push({
         name: listRouteName,
-        state: { notice: `${singularLabel} "${deletedName}" deleted successfully.` }
+        state: { notice: formatNotice('deleted', item.value) }
       })
     } catch (e) {
       deleteDialogOpen.value = false

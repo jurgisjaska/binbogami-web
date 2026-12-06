@@ -11,6 +11,10 @@ const props = defineProps({
   selectedIds: {
     type: Array,
     default: null
+  },
+  cellClasses: {
+    type: Object,
+    default: () => ({})
   }
 })
 
@@ -38,7 +42,7 @@ const onToggle = (id, checked) => {
       </td>
       <slot name="prepend" :row="row" />
       <template v-for="(value, key) in map" :key="key">
-        <td v-if="key !== 'id'">
+        <td v-if="key !== 'id'" :class="cellClasses[key]">
           <slot :name="key" :row="row" :value="row[key]">
             {{ row[key] }}
           </slot>

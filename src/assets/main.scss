@@ -1,3 +1,7 @@
 #app {
   display: contents;
 }
+
+select.form-select::picker-icon {
+  display: none;
+}

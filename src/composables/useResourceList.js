@@ -13,7 +13,8 @@ export function useResourceList({
   apiKey = 'financeApi',
   extraParams = {},
   immediate = true,
-  readHistoryNotice = true
+  readHistoryNotice = true,
+  getItemLabel = (item) => item?.name || ''
 }) {
   const api = inject(apiKey)
 
@@ -187,7 +188,10 @@ export function useResourceList({
         if (items.value.length === 1 && metadata.value.page > 1) {
           metadata.value.page -= 1
         }
-        notice.value = `${singularLabel} "${target.name}" deleted successfully.`
+        const label = getItemLabel(target)
+        notice.value = label
+          ? `${singularLabel} "${label}" deleted successfully.`
+          : `${singularLabel} deleted successfully.`
         await load()
       } else if (deleteMode.value === 'bulk') {
         const idsToDelete = [...selectedIds.value]
