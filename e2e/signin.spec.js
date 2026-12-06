@@ -66,7 +66,18 @@ test.describe('Sign In Flow with Backend Fixtures', () => {
     expect(savedToken).toBe('mock-jwt-token-jack-oneil')
 
     const savedUser = await page.evaluate(() => localStorage.getItem('binbogami_user'))
-    expect(JSON.parse(savedUser)).toEqual(user)
+    expect(JSON.parse(savedUser)).toEqual({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      surname: user.surname,
+      position: user.position,
+      role: user.role,
+      createdAt: user.created_at,
+      updatedAt: user.updated_at,
+      confirmedAt: user.confirmed_at,
+      deletedAt: user.deleted_at
+    })
   })
 
   test('should successfully sign in active fixture user (Samantha Carter) and redirect to dashboard', async ({ page }) => {

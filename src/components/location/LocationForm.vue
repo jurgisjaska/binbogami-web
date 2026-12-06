@@ -1,4 +1,6 @@
 <script setup>
+import AlertBanner from '@/components/AlertBanner.vue'
+import FormActions from '@/components/forms/FormActions.vue'
 import { computed, reactive, ref, useId, watch } from 'vue'
 
 const NAME_MIN_LENGTH = 3
@@ -110,12 +112,7 @@ const onSubmit = () => {
 
 <template>
   <form ref="formRef" class="location-form" novalidate @submit.prevent="onSubmit">
-    <div v-if="error" class="alert alert-danger" role="alert">
-      <div class="d-flex align-items-center">
-        <i class="fa-solid fa-circle-exclamation me-2" aria-hidden="true"></i>
-        <div>{{ error }}</div>
-      </div>
-    </div>
+    <AlertBanner v-if="error" variant="danger" :message="error" />
 
     <div class="mb-3">
       <label :for="ids.name" class="form-label required">Name</label>
@@ -176,19 +173,6 @@ const onSubmit = () => {
       ></textarea>
     </div>
 
-    <div class="d-flex justify-content-end gap-2 pt-3 border-top">
-      <button type="button" class="btn" :disabled="submitting" @click="emit('cancel')">
-        Cancel
-      </button>
-      <button type="submit" class="btn btn-primary" :disabled="submitting">
-        <span
-          v-if="submitting"
-          class="spinner-border spinner-border-sm me-2"
-          role="status"
-          aria-hidden="true"
-        ></span>
-        {{ submitLabel }}
-      </button>
-    </div>
+    <FormActions :submit-label="submitLabel" :submitting="submitting" @cancel="emit('cancel')" />
   </form>
 </template>
