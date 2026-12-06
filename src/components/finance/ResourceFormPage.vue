@@ -4,7 +4,7 @@ import CardHeader from '@/components/card/CardHeader.vue'
 import UserProfileLink from '@/components/user/UserProfileLink.vue'
 import { useResourceForm } from '@/composables/useResourceForm.js'
 import { formatDate } from '@/utils/date.js'
-import { computed } from 'vue'
+import { computed, useSlots } from 'vue'
 import { RouterLink } from 'vue-router'
 
 const props = defineProps({
@@ -84,10 +84,20 @@ const {
   defaultData: props.defaultData
 })
 
+const slots = useSlots()
+
 const listTo = computed(() => ({ name: props.listRouteName }))
 const submitLabel = computed(() =>
   isEditMode.value ? props.editSubmitLabel : props.createSubmitLabel
 )
+
+defineExpose({
+  item,
+  itemId,
+  isEditMode,
+  submitError,
+  loadItem
+})
 </script>
 
 <template>
@@ -100,6 +110,15 @@ const submitLabel = computed(() =>
         <RouterLink :to="listTo" class="btn">
           <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i> Back
         </RouterLink>
+        <slot
+          name="header-actions"
+          :item="item"
+          :is-edit-mode="isEditMode"
+          :loading="loading"
+          :load-error="loadError"
+          :submitting="submitting"
+          :deleting="deleting"
+        />
         <button
           v-if="isEditMode && !loading && !loadError"
           type="button"
@@ -153,9 +172,9 @@ const submitLabel = computed(() =>
           isEditMode &&
           !loading &&
           !loadError &&
-          (item.createdBy || item.createdAt || item.updatedAt)
+          (item.createdBy || item.createdAt || item.updatedAt || Boolean(slots['footer-meta']))
         "
-        class="card-footer text-secondary small d-flex flex-wrap gap-3"
+        class="card-footer text-secondary small d-flex flex-wrap gap-3 align-items-center"
       >
         <span v-if="item.createdBy">
           <strong>Author:</strong> <UserProfileLink :user="item.createdBy" />
@@ -166,6 +185,7 @@ const submitLabel = computed(() =>
         <span v-if="item.updatedAt">
           <strong>Updated:</strong> {{ formatDate(item.updatedAt) }}
         </span>
+        <slot name="footer-meta" :item="item" />
       </div>
     </div>
 

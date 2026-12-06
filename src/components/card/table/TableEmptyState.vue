@@ -25,6 +25,14 @@ defineProps({
   createTo: {
     type: [String, Object],
     required: true
+  },
+  emptyMessage: {
+    type: String,
+    default: ''
+  },
+  showCreate: {
+    type: Boolean,
+    default: true
   }
 })
 
@@ -51,8 +59,8 @@ const emit = defineEmits(['clear-search'])
         </button>
       </template>
       <template v-else>
-        <div class="mb-2">No {{ plural }} found yet.</div>
-        <RouterLink :to="createTo" class="btn btn-sm btn-primary">
+        <div class="mb-2">{{ emptyMessage || `No ${plural} found yet.` }}</div>
+        <RouterLink v-if="showCreate" :to="createTo" class="btn btn-sm btn-primary">
           <i class="fa fa-plus me-1" aria-hidden="true"></i> {{ createLabel }}
         </RouterLink>
       </template>
