@@ -3,6 +3,22 @@ import { FIXTURE_USERS, FIXTURE_PASSWORD } from './fixtures/users.js'
 
 test.describe('Sign In Flow with Backend Fixtures', () => {
   test.beforeEach(async ({ page }) => {
+    await page.route('**/v1/*/statistics', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'success',
+          data: {
+            total: 0,
+            current_month: 0,
+            previous_month: 0,
+            change: 0,
+            change_percentage: 0
+          }
+        })
+      })
+    })
     await page.goto('/signin')
     await page.evaluate(() => localStorage.clear())
   })
