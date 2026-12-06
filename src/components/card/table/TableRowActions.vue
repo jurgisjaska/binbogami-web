@@ -18,6 +18,7 @@ const emit = defineEmits(['delete'])
 <template>
   <td class="text-end">
     <div class="btn-list flex-nowrap justify-content-end">
+      <slot name="prepend" />
       <RouterLink
         :to="editTo"
         class="btn btn-sm btn-icon btn-outline-secondary"
@@ -26,6 +27,7 @@ const emit = defineEmits(['delete'])
       >
         <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
       </RouterLink>
+      <slot name="between" />
       <button
         type="button"
         class="btn btn-sm btn-icon btn-outline-danger"

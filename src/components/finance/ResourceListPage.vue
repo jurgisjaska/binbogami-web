@@ -18,7 +18,7 @@ import Pagination from '@/components/pagination/Pagination.vue'
 import UserProfileLink from '@/components/user/UserProfileLink.vue'
 import { useResourceList } from '@/composables/useResourceList.js'
 import { formatDate } from '@/utils/date.js'
-import { computed, useSlots } from 'vue'
+import { computed, useSlots, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 const props = defineProps({
@@ -77,8 +77,34 @@ const props = defineProps({
   cardClass: {
     type: String,
     default: ''
+  },
+  queryParams: {
+    type: Object,
+    default: () => ({})
+  },
+  immediate: {
+    type: Boolean,
+    default: true
+  },
+  inlineAlerts: {
+    type: Boolean,
+    default: true
+  },
+  showCreate: {
+    type: Boolean,
+    default: true
+  },
+  showEmptyCreate: {
+    type: Boolean,
+    default: null
+  },
+  emptyMessage: {
+    type: String,
+    default: ''
   }
 })
+
+const emit = defineEmits(['notice', 'error'])
 
 const slots = useSlots()
 
@@ -89,6 +115,7 @@ const {
   sort,
   order,
   loading,
+  loaded,
   error,
   notice,
   selectedIds,
@@ -100,6 +127,7 @@ const {
   pendingItem,
   deleting,
   deleteDialogTitle,
+  load,
   onSearch,
   clearSearch,
   onDownload,
@@ -117,10 +145,35 @@ const {
   singular: props.singular,
   plural: props.plural,
   exportColumns: props.exportColumns,
-  exportFilename: props.exportFilename || props.plural
+  exportFilename: props.exportFilename || props.plural,
+  extraParams: () => props.queryParams,
+  immediate: props.immediate,
+  readHistoryNotice: props.inlineAlerts
+})
+
+watch(notice, (value) => {
+  if (value) {
+    emit('notice', value)
+  }
+})
+
+watch(error, (value) => {
+  if (value) {
+    emit('error', value)
+  }
+})
+
+defineExpose({
+  load,
+  loaded,
+  metadata,
+  items
 })
 
 const hasPrepend = computed(() => Boolean(slots.prepend))
+const effectiveShowEmptyCreate = computed(() =>
+  props.showEmptyCreate === null ? props.showCreate : props.showEmptyCreate
+)
 const columnMap = computed(() =>
   Object.fromEntries(props.columns.map((col) => [col.key, col.label]))
 )
@@ -135,7 +188,7 @@ const getEditRoute = (row) => ({
 <template>
   <div :class="pageClass">
     <AlertBanner
-      v-if="notice"
+      v-if="inlineAlerts && notice"
       variant="success"
       :message="notice"
       dismissible
@@ -144,7 +197,7 @@ const getEditRoute = (row) => ({
     />
 
     <AlertBanner
-      v-if="error"
+      v-if="inlineAlerts && error"
       variant="danger"
       :message="error"
       dismissible
@@ -161,7 +214,7 @@ const getEditRoute = (row) => ({
           :disabled="items.length === 0"
           @download="onDownload"
         />
-        <RouterLink class="btn btn-primary" :to="createTo">
+        <RouterLink v-if="showCreate" class="btn btn-primary" :to="createTo">
           <i class="fa fa-plus me-2" aria-hidden="true"></i> {{ createLabel }}
         </RouterLink>
       </CardHeader>
@@ -212,6 +265,8 @@ const getEditRoute = (row) => ({
               :plural="plural"
               :create-label="createLabel"
               :create-to="createTo"
+              :empty-message="emptyMessage"
+              :show-create="effectiveShowEmptyCreate"
               @clear-search="clearSearch"
             />
           </template>
@@ -239,7 +294,11 @@ const getEditRoute = (row) => ({
               :edit-to="getEditRoute(row)"
               :item-name="row.name"
               @delete="requestDeleteSingle(row)"
-            />
+            >
+              <template #between>
+                <slot name="row-actions" :row="row" />
+              </template>
+            </TableRowActions>
           </template>
         </TableBody>
       </CardTable>

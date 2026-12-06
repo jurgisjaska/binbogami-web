@@ -10,7 +10,10 @@ export function useResourceList({
   exportColumns = [],
   exportFilename,
   defaultLimit = 25,
-  apiKey = 'financeApi'
+  apiKey = 'financeApi',
+  extraParams = {},
+  immediate = true,
+  readHistoryNotice = true
 }) {
   const api = inject(apiKey)
 
@@ -21,6 +24,7 @@ export function useResourceList({
   const order = ref(null)
 
   const loading = ref(false)
+  const loaded = ref(false)
   const error = ref(null)
   const notice = ref(null)
 
@@ -57,7 +61,10 @@ export function useResourceList({
     error.value = null
     selectedIds.value = []
 
+    const resolvedExtraParams =
+      typeof extraParams === 'function' ? extraParams() || {} : extraParams || {}
     const params = {
+      ...resolvedExtraParams,
       page: metadata.value.page || 1
     }
     if (metadata.value.limit) {
@@ -78,6 +85,7 @@ export function useResourceList({
         ...metadata.value,
         ...(response.data?.metadata || {})
       }
+      loaded.value = true
     } catch (e) {
       error.value = e.response?.data?.message || `Failed to load ${plural}.`
     } finally {
@@ -215,6 +223,7 @@ export function useResourceList({
   }
 
   onMounted(() => {
+    if (!readHistoryNotice) return
     const stateNotice = window.history.state?.notice
     if (stateNotice) {
       notice.value = stateNotice
@@ -223,7 +232,9 @@ export function useResourceList({
     }
   })
 
-  load()
+  if (immediate) {
+    load()
+  }
 
   return {
     items,
@@ -232,6 +243,7 @@ export function useResourceList({
     sort,
     order,
     loading,
+    loaded,
     error,
     notice,
     selectedIds,
