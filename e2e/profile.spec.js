@@ -1,15 +1,14 @@
-import { test, expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { FIXTURE_USERS } from './fixtures/users.js'
 
 const MOCK_JWT =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwNWU3MjU3YS1iMjFjLTExZWUtOWE3YS01YWI3NWYwYzFjYWIiLCJleHAiOjQ3MzM1MTA0MDB9.signature'
 
-const ALL_USERS = {
-  [FIXTURE_USERS.JACK_ONEIL.id]: FIXTURE_USERS.JACK_ONEIL,
-  [FIXTURE_USERS.SAMANTHA_CARTER.id]: FIXTURE_USERS.SAMANTHA_CARTER,
-  [FIXTURE_USERS.TEALC.id]: FIXTURE_USERS.TEALC,
-  [FIXTURE_USERS.DANIEL_JACKSON.id]: FIXTURE_USERS.DANIEL_JACKSON
-}
+// Minimal valid 1x1 PNG buffer
+const TINY_PNG_BUFFER = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64'
+)
 
 const authenticatePage = async (page, user = FIXTURE_USERS.JACK_ONEIL) => {
   await page.addInitScript(
@@ -21,8 +20,30 @@ const authenticatePage = async (page, user = FIXTURE_USERS.JACK_ONEIL) => {
   )
 }
 
-const setupProfileApis = async (page, { meUser = FIXTURE_USERS.JACK_ONEIL } = {}) => {
+const parseMultipartFile = (rawBody = '') => {
+  const fileMatch = rawBody.match(/name="file"; filename="([^"]+)"/)
+  const contentTypeMatch = rawBody.match(
+    /name="file"; filename="[^"]+"\r?\nContent-Type: ([^\r\n]+)/
+  )
+  return {
+    fileName: fileMatch?.[1] || null,
+    mimeType: contentTypeMatch?.[1]?.trim() || 'image/png'
+  }
+}
+
+const setupProfileApis = async (
+  page,
+  { meUser = FIXTURE_USERS.JACK_ONEIL, extraUsers = {} } = {}
+) => {
   let currentMe = { ...meUser }
+  let pictureCounter = 0
+  const usersById = {
+    [FIXTURE_USERS.JACK_ONEIL.id]: { ...FIXTURE_USERS.JACK_ONEIL },
+    [FIXTURE_USERS.SAMANTHA_CARTER.id]: { ...FIXTURE_USERS.SAMANTHA_CARTER },
+    [FIXTURE_USERS.TEALC.id]: { ...FIXTURE_USERS.TEALC },
+    [FIXTURE_USERS.DANIEL_JACKSON.id]: { ...FIXTURE_USERS.DANIEL_JACKSON },
+    ...extraUsers
+  }
   const requests = []
 
   await page.route('**/v1/*/statistics', async (route) => {
@@ -46,20 +67,162 @@ const setupProfileApis = async (page, { meUser = FIXTURE_USERS.JACK_ONEIL } = {}
     const request = route.request()
     const url = new URL(request.url())
     const pathname = url.pathname
-    requests.push({ method: request.method(), pathname })
+    const method = request.method()
+    const postDataBuffer = request.postDataBuffer()
+    const rawBody = postDataBuffer ? postDataBuffer.toString('latin1') : ''
 
-    if (/\/v1\/users\/me\/?$/.test(pathname) && request.method() === 'GET') {
+    requests.push({
+      method,
+      pathname,
+      body:
+        method === 'PUT' && request.postData()
+          ? JSON.parse(request.postData())
+          : null,
+      multipart: method === 'POST' ? parseMultipartFile(rawBody) : null
+    })
+
+    // /v1/users/me/picture
+    if (/\/v1\/users\/me\/picture\/?$/.test(pathname)) {
+      if (method === 'GET') {
+        if (!currentMe.picture) {
+          await route.fulfill({
+            status: 404,
+            contentType: 'application/json',
+            body: JSON.stringify({ status: 'error', message: 'profile picture not found' })
+          })
+          return
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          headers: {
+            'Content-Disposition': `inline; filename=${currentMe.id}.png`,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, no-cache'
+          },
+          body: TINY_PNG_BUFFER
+        })
+        return
+      }
+
+      if (method === 'POST') {
+        pictureCounter += 1
+        currentMe = {
+          ...currentMe,
+          picture: `users/${currentMe.id}/avatar-${pictureCounter}.png`,
+          updated_at: '2026-12-12T16:15:00Z'
+        }
+        usersById[currentMe.id] = { ...currentMe }
+
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 'success', data: currentMe })
+        })
+        return
+      }
+
+      if (method === 'DELETE') {
+        if (!currentMe.picture) {
+          await route.fulfill({
+            status: 404,
+            contentType: 'application/json',
+            body: JSON.stringify({ status: 'error', message: 'profile picture not found' })
+          })
+          return
+        }
+        currentMe = {
+          ...currentMe,
+          picture: null,
+          updated_at: '2026-12-12T16:20:00Z'
+        }
+        usersById[currentMe.id] = { ...currentMe }
+
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 'success', data: currentMe })
+        })
+        return
+      }
+    }
+
+    // /v1/users/me
+    if (/\/v1\/users\/me\/?$/.test(pathname)) {
+      if (method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 'success', data: currentMe })
+        })
+        return
+      }
+
+      if (method === 'PUT') {
+        const payload = JSON.parse(request.postData() || '{}')
+        const name = typeof payload.name === 'string' ? payload.name.trim() : ''
+        const surname = typeof payload.surname === 'string' ? payload.surname.trim() : ''
+        const position =
+          typeof payload.position === 'string' && payload.position.trim()
+            ? payload.position.trim()
+            : null
+
+        if (name.length < 3 || surname.length < 3 || (position && position.length < 3)) {
+          await route.fulfill({
+            status: 422,
+            contentType: 'application/json',
+            body: JSON.stringify({ status: 'error', message: 'validation error on profile fields' })
+          })
+          return
+        }
+
+        currentMe = {
+          ...currentMe,
+          name,
+          surname,
+          position,
+          updated_at: '2026-12-12T16:10:00Z'
+        }
+        usersById[currentMe.id] = { ...currentMe }
+
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 'success', data: currentMe })
+        })
+        return
+      }
+    }
+
+    // /v1/users/:id/picture
+    const pictureMatch = pathname.match(/\/v1\/users\/([^/]+)\/picture$/)
+    if (pictureMatch && method === 'GET') {
+      const matched = usersById[pictureMatch[1]]
+      if (!matched || !matched.picture) {
+        await route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 'error', message: 'profile picture not found' })
+        })
+        return
+      }
       await route.fulfill({
         status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ status: 'success', data: currentMe })
+        contentType: 'image/png',
+        headers: {
+          'Content-Disposition': `inline; filename=${matched.id}.png`,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-cache'
+        },
+        body: TINY_PNG_BUFFER
       })
       return
     }
 
+    // /v1/users/:id
     const idMatch = pathname.match(/\/v1\/users\/([^/]+)$/)
-    if (idMatch && request.method() === 'GET') {
-      const matched = ALL_USERS[idMatch[1]]
+    if (idMatch && method === 'GET') {
+      const matched = usersById[idMatch[1]]
       if (!matched) {
         await route.fulfill({
           status: 404,
@@ -83,6 +246,7 @@ const setupProfileApis = async (page, { meUser = FIXTURE_USERS.JACK_ONEIL } = {}
     getRequests: () => requests,
     setMe: (nextUser) => {
       currentMe = { ...nextUser }
+      usersById[currentMe.id] = { ...currentMe }
     }
   }
 }
@@ -92,7 +256,7 @@ test.describe('User Profile & Account Settings', () => {
     await authenticatePage(page)
   })
 
-  test('should navigate to own profile from user menu and display Tabler profile sections', async ({
+  test('should navigate to streamlined own profile and open Account Settings', async ({
     page
   }) => {
     const api = await setupProfileApis(page)
@@ -106,51 +270,56 @@ test.describe('User Profile & Account Settings', () => {
     await expect(page.locator('.page-header')).toContainText('Colonel')
     await expect(page.locator('.page-header')).toContainText('Owner')
     await expect(page.locator('.page-header')).toContainText('Active')
-    await expect(page.locator('.page-header')).toContainText('jack.oneil@sgc.example.com')
 
-    await expect(page.getByRole('heading', { name: 'Profile Details', level: 2 })).toBeVisible()
-    await expect(page.locator('.datagrid')).toContainText('Jack')
-    await expect(page.locator('.datagrid')).toContainText("O'Neil")
+    await expect(page.getByRole('heading', { name: 'Account Details', level: 2 })).toBeVisible()
+    await expect(page.locator('.datagrid')).toContainText('jack.oneil@sgc.example.com')
     await expect(page.locator('.datagrid')).toContainText('Colonel')
-
-    await expect(page.getByRole('heading', { name: 'Account Activity', level: 2 })).toBeVisible()
-    await expect(page.locator('.timeline')).toContainText('Profile updated')
-    await expect(page.locator('.timeline')).toContainText('Account confirmed')
-    await expect(page.locator('.timeline')).toContainText('Account created')
-
-    await expect(page.getByRole('heading', { name: 'Basic info', level: 2 })).toBeVisible()
-    await expect(page.locator('.list-icon')).toContainText('Colonel')
     await expect(page.locator('code')).toHaveText(FIXTURE_USERS.JACK_ONEIL.id)
 
     expect(api.getRequests().some((req) => req.pathname.endsWith('/v1/users/me'))).toBe(true)
 
-    // Own profile shows Account Settings CTA
-    await page.getByRole('link', { name: 'Account Settings' }).click()
+    // Own profile shows Edit Profile CTA leading to Account Settings
+    await page.getByRole('link', { name: 'Edit Profile' }).click()
     await expect(page).toHaveURL(/\/users\/settings$/)
     await expect(page.getByRole('heading', { name: 'Account Settings', level: 1 })).toBeVisible()
   })
 
-  test('should display another user profile with role, status, and pending confirmation state', async ({
+  test('should display another user profile with picture, role, status, and pending confirmation state', async ({
     page
   }) => {
-    await setupProfileApis(page)
+    const api = await setupProfileApis(page, {
+      extraUsers: {
+        [FIXTURE_USERS.SAMANTHA_CARTER.id]: {
+          ...FIXTURE_USERS.SAMANTHA_CARTER,
+          picture: `users/${FIXTURE_USERS.SAMANTHA_CARTER.id}/avatar.png`
+        }
+      }
+    })
 
     await page.goto(`/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}`)
     await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 1 })).toBeVisible()
     await expect(page.locator('.page-header')).toContainText('Major')
     await expect(page.locator('.page-header')).toContainText('Admin')
     await expect(page.locator('.page-header')).toContainText('Active')
+    await expect(page.locator('.page-header img.user-avatar-img')).toHaveAttribute('src', /^blob:/)
     await expect(page.getByRole('link', { name: 'Workspace Users' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Account Settings' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Edit Profile' })).toHaveCount(0)
+    expect(
+      api
+        .getRequests()
+        .some((req) =>
+          req.pathname.endsWith(`/v1/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}/picture`)
+        )
+    ).toBe(true)
 
     // Pending user (Daniel Jackson)
     await page.goto(`/users/${FIXTURE_USERS.DANIEL_JACKSON.id}`)
     await expect(page.getByRole('heading', { name: 'Daniel Jackson', level: 1 })).toBeVisible()
     await expect(page.locator('.page-header')).toContainText('Pending')
-    await expect(page.locator('.timeline')).toContainText('Confirmation pending')
+    await expect(page.locator('.datagrid')).toContainText('Pending')
   })
 
-  test('should display error alert and support retry when loading a missing user profile', async ({
+  test('should display error alert and support reload when loading a missing user profile', async ({
     page
   }) => {
     let attempts = 0
@@ -176,12 +345,12 @@ test.describe('User Profile & Account Settings', () => {
     await expect(alert).toBeVisible()
     await expect(alert).toContainText('user not found')
 
-    await page.getByRole('button', { name: 'Retry' }).click()
+    await page.getByRole('button', { name: 'Reload' }).click()
     await expect(page.getByRole('heading', { name: "Teal'c Chulak", level: 1 })).toBeVisible()
-    await expect(page.locator('.list-icon')).toContainText('Not specified')
+    await expect(page.locator('.datagrid')).toContainText('Not specified')
   })
 
-  test('should render Account Settings My Account section and refresh profile from API', async ({
+  test('should validate and update basic profile information in Account Settings', async ({
     page
   }) => {
     const api = await setupProfileApis(page)
@@ -189,21 +358,136 @@ test.describe('User Profile & Account Settings', () => {
 
     await expect(page.getByRole('heading', { name: 'Account Settings', level: 1 })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'My Account', level: 2 })).toBeVisible()
-    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Jack')
-    await expect(page.getByLabel('Surname', { exact: true })).toHaveValue("O'Neil")
-    await expect(page.getByLabel('Position', { exact: true })).toHaveValue('Colonel')
-    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(
-      'jack.oneil@sgc.example.com'
-    )
 
-    api.setMe({
-      ...FIXTURE_USERS.JACK_ONEIL,
+    const nameInput = page.getByLabel('Name', { exact: true })
+    const surnameInput = page.getByLabel('Surname', { exact: true })
+    const positionInput = page.getByLabel('Position', { exact: true })
+    const emailInput = page.getByLabel('Email', { exact: true })
+
+    await expect(nameInput).toHaveValue('Jack')
+    await expect(surnameInput).toHaveValue("O'Neil")
+    await expect(positionInput).toHaveValue('Colonel')
+    await expect(emailInput).toHaveValue('jack.oneil@sgc.example.com')
+    await expect(emailInput).toHaveAttribute('readonly', '')
+
+    // Trigger client-side validation for short name and position
+    await nameInput.fill('Jo')
+    await positionInput.fill('SG')
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+
+    await expect(page.getByText('Name must be at least 3 characters.')).toBeVisible()
+    await expect(
+      page.getByText('Position must be at least 3 characters, or leave blank.')
+    ).toBeVisible()
+    await expect(nameInput).toBeFocused()
+    expect(api.getRequests().filter((req) => req.method === 'PUT')).toHaveLength(0)
+
+    // Reset restores saved values
+    await page.getByRole('button', { name: 'Reset' }).click()
+    await expect(nameInput).toHaveValue('Jack')
+    await expect(positionInput).toHaveValue('Colonel')
+
+    // Submit valid profile update with trimmed values
+    await nameInput.fill('  Jonathan  ')
+    await surnameInput.fill("O'Neill")
+    await positionInput.fill('Brigadier General')
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+
+    await expect(page.getByRole('status')).toContainText('Profile updated successfully.')
+    await expect(nameInput).toHaveValue('Jonathan')
+    await expect(surnameInput).toHaveValue("O'Neill")
+    await expect(positionInput).toHaveValue('Brigadier General')
+
+    const putReq = api
+      .getRequests()
+      .find((req) => req.method === 'PUT' && req.pathname.endsWith('/v1/users/me'))
+    expect(putReq).toBeTruthy()
+    expect(putReq.body).toEqual({
+      name: 'Jonathan',
+      surname: "O'Neill",
       position: 'Brigadier General'
     })
 
-    await page.getByRole('button', { name: 'Refresh Profile' }).click()
-    await expect(page.getByRole('status')).toContainText('Profile details refreshed.')
-    await expect(page.getByLabel('Position', { exact: true })).toHaveValue('Brigadier General')
+    // Navbar updates immediately with new name & position
+    await expect(page.locator('header')).toContainText("Jonathan O'Neill")
+    await expect(page.locator('header')).toContainText('Brigadier General')
+
+    // Clearing position sends null
+    await positionInput.fill('   ')
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+    await expect(page.getByRole('status')).toContainText('Profile updated successfully.')
+    await expect(positionInput).toHaveValue('')
+
+    const clearPutReq = api
+      .getRequests()
+      .filter((req) => req.method === 'PUT' && req.pathname.endsWith('/v1/users/me'))
+      .at(-1)
+    expect(clearPutReq.body).toEqual({
+      name: 'Jonathan',
+      surname: "O'Neill",
+      position: null
+    })
+  })
+
+  test('should validate, upload, display, and remove profile picture in Account Settings', async ({
+    page
+  }) => {
+    const api = await setupProfileApis(page)
+    await page.goto('/users/settings')
+
+    await expect(page.getByRole('button', { name: 'Upload Photo' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Remove Photo' })).toHaveCount(0)
+
+    const fileInput = page.locator('input[name="file"]')
+
+    // Reject unsupported file format without calling backend
+    await fileInput.setInputFiles({
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('SGC field report')
+    })
+    await expect(page.getByText(/Unsupported image format/)).toBeVisible()
+    expect(api.getRequests().filter((req) => req.method === 'POST')).toHaveLength(0)
+
+    // Upload valid PNG profile picture
+    await fileInput.setInputFiles({
+      name: 'jack-oneil.png',
+      mimeType: 'image/png',
+      buffer: TINY_PNG_BUFFER
+    })
+
+    await expect(page.getByRole('status')).toContainText('Profile picture updated.')
+    await expect(page.getByRole('button', { name: 'Change Photo' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Remove Photo' })).toBeVisible()
+
+    // Uploaded avatar renders in Settings and Navbar
+    await expect(page.locator('.settings-view img.user-avatar-img')).toHaveAttribute('src', /^blob:/)
+    await expect(page.locator('header img.user-avatar-img')).toHaveAttribute('src', /^blob:/)
+
+    const uploadReq = api
+      .getRequests()
+      .find((req) => req.method === 'POST' && req.pathname.endsWith('/v1/users/me/picture'))
+    expect(uploadReq).toBeTruthy()
+    expect(uploadReq.multipart.fileName).toBe('jack-oneil.png')
+
+    // Remove profile picture with confirmation
+    await page.getByRole('button', { name: 'Remove Photo' }).click()
+    const dialog = page.locator('dialog.confirm-dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Remove' }).click()
+
+    await expect(dialog).not.toBeVisible()
+    await expect(page.getByRole('status')).toContainText('Profile picture removed.')
+    await expect(page.getByRole('button', { name: 'Upload Photo' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Remove Photo' })).toHaveCount(0)
+    await expect(page.locator('.settings-view img.user-avatar-img')).toHaveCount(0)
+    await expect(page.locator('header img.user-avatar-img')).toHaveCount(0)
+
+    expect(
+      api
+        .getRequests()
+        .some((req) => req.method === 'DELETE' && req.pathname.endsWith('/v1/users/me/picture'))
+    ).toBe(true)
   })
 
   test('should send password reset email and sign out from Security settings section', async ({
@@ -230,7 +514,10 @@ test.describe('User Profile & Account Settings', () => {
     })
 
     await page.goto('/users/settings')
-    await page.getByRole('navigation', { name: 'Account settings' }).getByRole('link', { name: 'Security' }).click()
+    await page
+      .getByRole('navigation', { name: 'Account settings' })
+      .getByRole('link', { name: 'Security' })
+      .click()
 
     await expect(page).toHaveURL(/\/users\/settings\?section=security$/)
     await expect(page.getByRole('heading', { name: 'Security', level: 2 })).toBeVisible()

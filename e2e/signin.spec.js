@@ -88,6 +88,7 @@ test.describe('Sign In Flow with Backend Fixtures', () => {
       name: user.name,
       surname: user.surname,
       position: user.position,
+      picture: user.picture,
       role: user.role,
       createdAt: user.created_at,
       updatedAt: user.updated_at,

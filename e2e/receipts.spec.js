@@ -120,6 +120,7 @@ const setupReceiptsApi = async (page, initialItems = INITIAL_RECEIPTS) => {
   let store = initialItems.map((item) => ({ ...item }))
   const requests = []
   const missingFileIds = new Set()
+  const retryErrors = new Map()
 
   await page.route('**/v1/receipts**', async (route) => {
     const request = route.request()
@@ -216,6 +217,58 @@ const setupReceiptsApi = async (page, initialItems = INITIAL_RECEIPTS) => {
       }
     }
 
+    // Retry extraction route: /v1/receipts/:id/retry
+    const retryMatch = pathname.match(/\/v1\/receipts\/([^/]+)\/retry$/)
+    if (retryMatch && method === 'POST') {
+      const id = retryMatch[1]
+      const target = store.find((item) => item.id === id)
+
+      if (retryErrors.has(id)) {
+        const err = retryErrors.get(id)
+        await route.fulfill({
+          status: err.status || 422,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: err.message })
+        })
+        return
+      }
+
+      if (!target) {
+        await route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'receipt not found' })
+        })
+        return
+      }
+
+      if (target.status !== 3) {
+        await route.fulfill({
+          status: 422,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'receipt is not in failed status' })
+        })
+        return
+      }
+
+      const processorParam = url.searchParams.get('processor')
+      if (processorParam && !['ocr', 'ai'].includes(processorParam.toLowerCase())) {
+        await route.fulfill({
+          status: 422,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'unsupported processor' })
+        })
+        return
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: target })
+      })
+      return
+    }
+
     // File streaming route: /v1/receipts/:id/file
     const fileMatch = pathname.match(/\/v1\/receipts\/([^/]+)\/file$/)
     if (fileMatch && method === 'GET') {
@@ -303,6 +356,13 @@ const setupReceiptsApi = async (page, initialItems = INITIAL_RECEIPTS) => {
         missingFileIds.add(id)
       } else {
         missingFileIds.delete(id)
+      }
+    },
+    setRetryError: (id, err) => {
+      if (err) {
+        retryErrors.set(id, err)
+      } else {
+        retryErrors.delete(id)
       }
     },
     updateReceipt: (id, patch) => {
@@ -520,6 +580,130 @@ test.describe('Receipts List, Upload & Detail Flows', () => {
     await expect(
       page.getByText('No extracted text is available because processing failed.')
     ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Retry Extraction' })).toBeVisible()
+  })
+
+  test('should retry failed receipt extraction from detail page with processor override', async ({
+    page
+  }) => {
+    const apiMock = await setupReceiptsApi(page)
+    await setupUsersApi(page)
+
+    // Non-failed receipts should not show Retry Extraction button
+    await page.goto('/receipts/rcpt-1')
+    await expect(page.locator('.datagrid').getByText('Done')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Retry Extraction' })).toHaveCount(0)
+
+    await page.goto('/receipts/rcpt-2')
+    await expect(page.locator('.datagrid').getByText('Pending')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Retry Extraction' })).toHaveCount(0)
+
+    // Failed receipt allows retrying extraction
+    await page.goto('/receipts/rcpt-3')
+    await page.getByRole('button', { name: 'Retry Extraction' }).click()
+
+    const dialog = page.locator('dialog.receipt-retry-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('chulak-market-receipt.png')
+    await expect(dialog).toContainText('OCR engine failed to detect readable text')
+    await expect(dialog.getByRole('radio', { name: /OCR \(Tesseract\)/ })).toBeChecked()
+
+    // Cancel without calling retry endpoint
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).not.toBeVisible()
+    expect(
+      apiMock.getRequests().filter((r) => r.pathname.endsWith('/v1/receipts/rcpt-3/retry'))
+    ).toHaveLength(0)
+
+    // Re-open, switch to AI processor, and submit retry
+    await page.getByRole('button', { name: 'Retry Extraction' }).click()
+    await expect(dialog).toBeVisible()
+    await dialog.locator('label.form-selectgroup-item', { hasText: 'AI (Gemini)' }).click()
+    await expect(dialog.getByRole('radio', { name: /AI \(Gemini\)/ })).toBeChecked()
+    await dialog.getByRole('button', { name: 'Retry Extraction' }).click()
+
+    await expect(dialog).not.toBeVisible()
+    await expect(
+      page.getByText('Extraction retry queued using AI (Gemini). Click Refresh to check progress.')
+    ).toBeVisible()
+
+    const retryReq = apiMock
+      .getRequests()
+      .find((r) => r.method === 'POST' && r.pathname.endsWith('/v1/receipts/rcpt-3/retry'))
+    expect(retryReq).toBeTruthy()
+    expect(retryReq.searchParams.processor).toBe('ai')
+
+    // Simulate worker completion and verify Refresh updates the view
+    apiMock.updateReceipt('rcpt-3', {
+      status: 2,
+      processor: 'ai',
+      error: null,
+      raw_data: 'CHULAK MARKET\nJaffa Spices x2       $18.00\nTOTAL                 $18.00',
+      processed_at: '2026-01-17T19:50:00Z'
+    })
+
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(page.locator('.datagrid').getByText('Done')).toBeVisible()
+    await expect(page.locator('.datagrid').getByText('AI (Gemini)')).toBeVisible()
+    await expect(page.locator('.receipt-raw-data')).toContainText('Jaffa Spices x2')
+    await expect(page.getByRole('button', { name: 'Retry Extraction' })).toHaveCount(0)
+  })
+
+  test('should retry failed receipt extraction from receipts list and handle retry errors', async ({
+    page
+  }) => {
+    const apiMock = await setupReceiptsApi(page)
+    await page.goto('/receipts')
+
+    // Only failed receipt row has a Retry button
+    await expect(
+      page.getByRole('button', { name: 'Retry extraction for chulak-market-receipt.png' })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Retry extraction for sgc-commissary-receipt.jpg' })
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('button', {
+        name: 'Retry extraction for cheyenne-mountain-supply-invoice.pdf'
+      })
+    ).toHaveCount(0)
+
+    // Retry with default OCR processor from list
+    await page
+      .getByRole('button', { name: 'Retry extraction for chulak-market-receipt.png' })
+      .click()
+
+    const dialog = page.locator('dialog.receipt-retry-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('radio', { name: /OCR \(Tesseract\)/ })).toBeChecked()
+    await dialog.getByRole('button', { name: 'Retry Extraction' }).click()
+
+    await expect(dialog).not.toBeVisible()
+    await expect(
+      page.getByText(
+        'Extraction retry queued for "chulak-market-receipt.png" using OCR (Tesseract).'
+      )
+    ).toBeVisible()
+
+    const retryReq = apiMock
+      .getRequests()
+      .find((r) => r.method === 'POST' && r.pathname.endsWith('/v1/receipts/rcpt-3/retry'))
+    expect(retryReq).toBeTruthy()
+    expect(retryReq.searchParams.processor).toBe('ocr')
+
+    // Verify 422 error banner when backend rejects retry
+    apiMock.setRetryError('rcpt-3', {
+      status: 422,
+      message: 'receipt is not in failed status'
+    })
+    await page
+      .getByRole('button', { name: 'Retry extraction for chulak-market-receipt.png' })
+      .click()
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Retry Extraction' }).click()
+
+    await expect(dialog).not.toBeVisible()
+    await expect(page.getByText('receipt is not in failed status')).toBeVisible()
   })
 
   test('should confirm before deleting a single receipt and delete from detail page', async ({
@@ -661,7 +845,7 @@ test.describe('Receipts List, Upload & Detail Flows', () => {
     await expect(previewSection.getByRole('button', { name: 'Full Size' })).toHaveCount(0)
   })
 
-  test('should show file error with retry when receipt file is missing in storage', async ({
+  test('should show file error with reload button when receipt file is missing in storage', async ({
     page
   }) => {
     const apiMock = await setupReceiptsApi(page)
@@ -675,7 +859,7 @@ test.describe('Receipts List, Upload & Detail Flows', () => {
     await expect(page.locator('.receipt-raw-data')).toContainText('STARGATE COMMAND COMMISSARY')
 
     apiMock.setFileMissing('rcpt-1', false)
-    await previewSection.getByRole('button', { name: 'Retry' }).click()
+    await previewSection.getByRole('button', { name: 'Reload File' }).click()
     await expect(previewSection.locator('img.receipt-preview-img')).toBeVisible()
   })
 })
