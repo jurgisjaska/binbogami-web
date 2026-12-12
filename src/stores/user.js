@@ -1,3 +1,4 @@
+import { clearUserPictureCache } from '@/utils/userPictureCache.js'
 import { defineStore } from 'pinia'
 
 const storageName = 'binbogami_user'
@@ -16,6 +17,7 @@ export const useUserStore = defineStore('user', {
     clear() {
       this.user = null
       localStorage.removeItem(storageName)
+      clearUserPictureCache()
     }
   }
 })

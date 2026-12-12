@@ -1,19 +1,22 @@
 <script setup>
 import AlertBanner from '@/components/AlertBanner.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import UserAvatar from '@/components/user/UserAvatar.vue'
 import { useTokenStore } from '@/stores/token.js'
 import { useUserStore } from '@/stores/user.js'
 import { formatDate } from '@/utils/date.js'
 import { applyTheme, getStoredTheme } from '@/utils/theme.js'
 import {
-  formatUserName,
-  getUserRole,
-  getUserStatus,
-  isUserAdmin,
-  normalizeUser
+  normalizeUser,
+  PROFILE_FIELD_MAX_LENGTH,
+  PROFILE_FIELD_MIN_LENGTH,
+  USER_PICTURE_ACCEPT,
+  validateProfileField,
+  validateUserPictureFile
 } from '@/utils/user.js'
+import { invalidateUserPicture } from '@/utils/userPictureCache.js'
 import { jwtDecode } from 'jwt-decode'
-import { computed, inject, ref, useId } from 'vue'
+import { computed, inject, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 const VALID_SECTIONS = ['account', 'security', 'appearance']
@@ -25,14 +28,53 @@ const router = useRouter()
 const userStore = useUserStore()
 const tokenStore = useTokenStore()
 
-const nameId = useId()
-const surnameId = useId()
-const positionId = useId()
-const emailId = useId()
+const idPrefix = useId()
+const ids = {
+  picture: `${idPrefix}-picture`,
+  pictureHint: `${idPrefix}-picture-hint`,
+  pictureError: `${idPrefix}-picture-error`,
+  name: `${idPrefix}-name`,
+  nameError: `${idPrefix}-name-error`,
+  surname: `${idPrefix}-surname`,
+  surnameError: `${idPrefix}-surname-error`,
+  position: `${idPrefix}-position`,
+  positionHint: `${idPrefix}-position-hint`,
+  positionError: `${idPrefix}-position-error`,
+  email: `${idPrefix}-email`,
+  emailHint: `${idPrefix}-email-hint`
+}
 
-const syncing = ref(false)
-const syncMessage = ref(null)
-const syncError = ref(null)
+const pictureInputRef = ref(null)
+const nameInputRef = ref(null)
+const surnameInputRef = ref(null)
+const positionInputRef = ref(null)
+
+const form = reactive({
+  name: '',
+  surname: '',
+  position: ''
+})
+
+const touched = reactive({
+  name: false,
+  surname: false,
+  position: false
+})
+
+const fieldErrors = reactive({
+  name: null,
+  surname: null,
+  position: null
+})
+
+const saving = ref(false)
+const accountNotice = ref(null)
+const accountError = ref(null)
+
+const uploadingPicture = ref(false)
+const deletingPicture = ref(false)
+const removePictureDialogOpen = ref(false)
+const pictureError = ref(null)
 
 const sendingReset = ref(false)
 const resetSuccess = ref(null)
@@ -47,10 +89,40 @@ const activeSection = computed(() => {
 })
 
 const user = computed(() => normalizeUser(userStore.get))
-const isAdmin = computed(() => isUserAdmin(user.value))
-const fullName = computed(() => formatUserName(user.value) || 'Account')
-const roleInfo = computed(() => getUserRole(user.value?.role))
-const statusInfo = computed(() => getUserStatus(user.value))
+
+const syncFormFromUser = (source) => {
+  form.name = source?.name || ''
+  form.surname = source?.surname || ''
+  form.position = source?.position || ''
+  touched.name = false
+  touched.surname = false
+  touched.position = false
+  fieldErrors.name = null
+  fieldErrors.surname = null
+  fieldErrors.position = null
+}
+
+watch(
+  user,
+  (nextUser, prevUser) => {
+    if (!prevUser || nextUser?.id !== prevUser?.id) {
+      syncFormFromUser(nextUser)
+    }
+  },
+  { immediate: true }
+)
+
+const isDirty = computed(() => {
+  const savedName = (user.value?.name || '').trim()
+  const savedSurname = (user.value?.surname || '').trim()
+  const savedPosition = (user.value?.position || '').trim()
+
+  return (
+    form.name.trim() !== savedName ||
+    form.surname.trim() !== savedSurname ||
+    form.position.trim() !== savedPosition
+  )
+})
 
 const sessionExpiresAt = computed(() => {
   const rawToken = tokenStore.get
@@ -98,22 +170,155 @@ const themeChoices = [
   { value: 'dark', label: 'Dark', description: 'Low-glare dark appearance' }
 ]
 
-const refreshProfile = async () => {
-  syncing.value = true
-  syncMessage.value = null
-  syncError.value = null
-
+onMounted(async () => {
   try {
     const response = await userApi.get('/v1/users/me')
     const freshUser = normalizeUser(response.data?.data ?? response.data)
     if (freshUser) {
+      const wasDirty = isDirty.value
       userStore.set(freshUser)
+      if (!wasDirty) {
+        syncFormFromUser(freshUser)
+      }
     }
-    syncMessage.value = 'Profile details refreshed.'
+  } catch {
+    // Keep cached user profile if background sync fails
+  }
+})
+
+const validateSingleField = (field) => {
+  fieldErrors[field] = validateProfileField(field, form[field])
+  return !fieldErrors[field]
+}
+
+const onFieldBlur = (field) => {
+  touched[field] = true
+  validateSingleField(field)
+}
+
+const onFieldInput = (field) => {
+  if (fieldErrors[field]) {
+    validateSingleField(field)
+  }
+}
+
+const resetForm = () => {
+  syncFormFromUser(user.value)
+  accountError.value = null
+}
+
+const saveProfile = async () => {
+  if (saving.value) return
+
+  accountNotice.value = null
+  accountError.value = null
+
+  const fields = ['name', 'surname', 'position']
+  let firstInvalidField = null
+
+  for (const field of fields) {
+    touched[field] = true
+    if (!validateSingleField(field) && !firstInvalidField) {
+      firstInvalidField = field
+    }
+  }
+
+  if (firstInvalidField) {
+    await nextTick()
+    const refs = {
+      name: nameInputRef,
+      surname: surnameInputRef,
+      position: positionInputRef
+    }
+    refs[firstInvalidField]?.value?.focus()
+    return
+  }
+
+  saving.value = true
+
+  try {
+    const trimmedPosition = form.position.trim()
+    const payload = {
+      name: form.name.trim(),
+      surname: form.surname.trim(),
+      position: trimmedPosition || null
+    }
+    const response = await userApi.put('/v1/users/me', payload)
+    const updatedUser = normalizeUser(response.data?.data ?? response.data)
+    if (updatedUser) {
+      userStore.set(updatedUser)
+      syncFormFromUser(updatedUser)
+    }
+    accountNotice.value = 'Profile updated successfully.'
   } catch (e) {
-    syncError.value = e.response?.data?.message || 'Failed to refresh profile details.'
+    accountError.value = e.response?.data?.message || 'Failed to update profile.'
   } finally {
-    syncing.value = false
+    saving.value = false
+  }
+}
+
+const triggerPicturePicker = () => {
+  if (uploadingPicture.value || deletingPicture.value) return
+  pictureError.value = null
+  pictureInputRef.value?.click()
+}
+
+const onPictureChange = async (event) => {
+  const file = event.target.files?.[0]
+  if (event.target) {
+    event.target.value = ''
+  }
+  if (!file) return
+
+  pictureError.value = null
+  accountNotice.value = null
+  accountError.value = null
+
+  const validationError = validateUserPictureFile(file)
+  if (validationError) {
+    pictureError.value = validationError
+    return
+  }
+
+  uploadingPicture.value = true
+  const formData = new FormData()
+  formData.append('file', file)
+
+  try {
+    const response = await userApi.post('/v1/users/me/picture', formData)
+    const updatedUser = normalizeUser(response.data?.data ?? response.data)
+    if (updatedUser) {
+      userStore.set(updatedUser)
+      invalidateUserPicture(updatedUser.id)
+    }
+    accountNotice.value = 'Profile picture updated.'
+  } catch (e) {
+    pictureError.value = e.response?.data?.message || 'Failed to upload profile picture.'
+  } finally {
+    uploadingPicture.value = false
+  }
+}
+
+const onConfirmRemovePicture = async () => {
+  deletingPicture.value = true
+  pictureError.value = null
+  accountNotice.value = null
+  accountError.value = null
+
+  try {
+    const response = await userApi.delete('/v1/users/me/picture')
+    const updatedUser = normalizeUser(response.data?.data ?? response.data)
+    removePictureDialogOpen.value = false
+    if (updatedUser) {
+      userStore.set(updatedUser)
+      invalidateUserPicture(updatedUser.id)
+    }
+    accountNotice.value = 'Profile picture removed.'
+  } catch (e) {
+    removePictureDialogOpen.value = false
+    pictureError.value = e.response?.data?.message || 'Failed to remove profile picture.'
+  } finally {
+    deletingPicture.value = false
   }
 }
 
@@ -155,16 +360,13 @@ const signout = () => {
       <div class="container-xl">
         <div class="row g-2 align-items-center">
           <div class="col">
-            <div class="page-pretitle">User Profile</div>
             <h1 class="page-title">Account Settings</h1>
           </div>
           <div class="col-auto ms-auto">
-            <div class="btn-list">
-              <RouterLink :to="{ name: 'users_profile' }" class="btn">
-                <i class="ti ti-user icon" aria-hidden="true"></i>
-                View Profile
-              </RouterLink>
-            </div>
+            <RouterLink :to="{ name: 'users_profile' }" class="btn">
+              <i class="ti ti-user icon" aria-hidden="true"></i>
+              View Profile
+            </RouterLink>
           </div>
         </div>
       </div>
@@ -177,7 +379,7 @@ const signout = () => {
             <!-- BEGIN SETTINGS NAV -->
             <div class="col-12 col-md-3 border-end">
               <div class="card-body">
-                <h2 class="subheader">Account settings</h2>
+                <h2 class="subheader">Settings</h2>
                 <nav aria-label="Account settings" class="list-group list-group-transparent">
                   <RouterLink
                     v-for="item in navItems"
@@ -191,25 +393,6 @@ const signout = () => {
                     {{ item.label }}
                   </RouterLink>
                 </nav>
-
-                <h2 class="subheader mt-4">Shortcuts</h2>
-                <nav aria-label="Profile shortcuts" class="list-group list-group-transparent">
-                  <RouterLink
-                    :to="{ name: 'users_profile' }"
-                    class="list-group-item list-group-item-action d-flex align-items-center"
-                  >
-                    <i class="ti ti-id icon me-2" aria-hidden="true"></i>
-                    My Profile
-                  </RouterLink>
-                  <RouterLink
-                    v-if="isAdmin"
-                    :to="{ name: 'workspace' }"
-                    class="list-group-item list-group-item-action d-flex align-items-center"
-                  >
-                    <i class="ti ti-building-cog icon me-2" aria-hidden="true"></i>
-                    Workspace
-                  </RouterLink>
-                </nav>
               </div>
             </div>
             <!-- END SETTINGS NAV -->
@@ -218,157 +401,218 @@ const signout = () => {
             <div class="col-12 col-md-9 d-flex flex-column">
               <!-- MY ACCOUNT -->
               <template v-if="activeSection === 'account'">
-                <div class="card-body">
-                  <h2 class="mb-4">My Account</h2>
+                <form class="d-flex flex-column flex-fill" novalidate @submit.prevent="saveProfile">
+                  <div class="card-body">
+                    <h2 class="mb-4">My Account</h2>
 
-                  <AlertBanner
-                    v-if="syncMessage"
-                    variant="success"
-                    :message="syncMessage"
-                    dismissible
-                    dismiss-label="Dismiss notification"
-                    @dismiss="syncMessage = null"
-                  />
-                  <AlertBanner
-                    v-if="syncError"
-                    variant="danger"
-                    :message="syncError"
-                    dismissible
-                    dismiss-label="Dismiss error"
-                    @dismiss="syncError = null"
-                  />
+                    <AlertBanner
+                      v-if="accountNotice"
+                      variant="success"
+                      :message="accountNotice"
+                      dismissible
+                      dismiss-label="Dismiss notification"
+                      @dismiss="accountNotice = null"
+                    />
+                    <AlertBanner
+                      v-if="accountError"
+                      variant="danger"
+                      :message="accountError"
+                      dismissible
+                      dismiss-label="Dismiss error"
+                      @dismiss="accountError = null"
+                    />
 
-                  <h3 class="card-title">Profile Details</h3>
-                  <div class="row align-items-center g-3">
-                    <div class="col-auto">
-                      <UserAvatar :user="user" size="xl" />
-                    </div>
-                    <div class="col">
-                      <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="fw-semibold fs-3">{{ fullName }}</span>
-                        <span class="badge" :class="roleInfo.badgeClass">{{ roleInfo.label }}</span>
-                        <span class="badge" :class="statusInfo.badgeClass">
-                          {{ statusInfo.label }}
-                        </span>
+                    <h3 class="card-title">Profile Picture</h3>
+                    <div class="row align-items-center g-3">
+                      <div class="col-auto">
+                        <UserAvatar :user="user" size="xl" />
                       </div>
-                      <div class="text-secondary mt-1">
-                        Your avatar displays your account initials.
-                      </div>
-                    </div>
-                  </div>
-
-                  <h3 class="card-title mt-4">Personal Information</h3>
-                  <p class="card-subtitle">
-                    Your account details are currently managed by your workspace administrator.
-                  </p>
-                  <div class="row g-3">
-                    <div class="col-md">
-                      <label class="form-label" :for="nameId">Name</label>
-                      <input
-                        :id="nameId"
-                        name="name"
-                        type="text"
-                        class="form-control"
-                        autocomplete="given-name"
-                        :value="user?.name || ''"
-                        readonly
-                      />
-                    </div>
-                    <div class="col-md">
-                      <label class="form-label" :for="surnameId">Surname</label>
-                      <input
-                        :id="surnameId"
-                        name="surname"
-                        type="text"
-                        class="form-control"
-                        autocomplete="family-name"
-                        :value="user?.surname || ''"
-                        readonly
-                      />
-                    </div>
-                    <div class="col-md">
-                      <label class="form-label" :for="positionId">Position</label>
-                      <input
-                        :id="positionId"
-                        name="position"
-                        type="text"
-                        class="form-control"
-                        autocomplete="organization-title"
-                        :value="user?.position || ''"
-                        placeholder="Not specified"
-                        readonly
-                      />
-                    </div>
-                  </div>
-
-                  <h3 class="card-title mt-4">Email</h3>
-                  <p class="card-subtitle">
-                    This address is used to sign in and receive password recovery emails.
-                  </p>
-                  <div class="row g-2">
-                    <div class="col-md-6">
-                      <label class="form-label visually-hidden" :for="emailId">Email</label>
-                      <input
-                        :id="emailId"
-                        name="email"
-                        type="email"
-                        class="form-control"
-                        autocomplete="email"
-                        :value="user?.email || ''"
-                        readonly
-                      />
-                    </div>
-                  </div>
-
-                  <h3 class="card-title mt-4">Workspace Membership</h3>
-                  <div class="datagrid mt-3">
-                    <div class="datagrid-item">
-                      <div class="datagrid-title">Role</div>
-                      <div class="datagrid-content">
-                        <span class="badge" :class="roleInfo.badgeClass">{{ roleInfo.label }}</span>
+                      <div class="col">
+                        <input
+                          :id="ids.picture"
+                          ref="pictureInputRef"
+                          type="file"
+                          name="file"
+                          class="visually-hidden"
+                          :accept="USER_PICTURE_ACCEPT"
+                          :disabled="uploadingPicture || deletingPicture"
+                          :aria-describedby="
+                            pictureError ? `${ids.pictureHint} ${ids.pictureError}` : ids.pictureHint
+                          "
+                          @change="onPictureChange"
+                        />
+                        <div class="btn-list">
+                          <button
+                            type="button"
+                            class="btn btn-outline-primary"
+                            :disabled="uploadingPicture || deletingPicture"
+                            @click="triggerPicturePicker"
+                          >
+                            <span
+                              v-if="uploadingPicture"
+                              class="spinner-border spinner-border-sm me-2"
+                              role="status"
+                              aria-hidden="true"
+                            ></span>
+                            <i v-else class="ti ti-upload icon" aria-hidden="true"></i>
+                            {{ user?.picture ? 'Change Photo' : 'Upload Photo' }}
+                          </button>
+                          <button
+                            v-if="user?.picture"
+                            type="button"
+                            class="btn btn-outline-danger"
+                            :disabled="uploadingPicture || deletingPicture"
+                            @click="removePictureDialogOpen = true"
+                          >
+                            <i class="ti ti-trash icon" aria-hidden="true"></i>
+                            Remove Photo
+                          </button>
+                        </div>
+                        <div :id="ids.pictureHint" class="form-hint mt-2">
+                          JPEG, PNG, WebP, or GIF. Maximum size: 5 MB.
+                        </div>
+                        <div
+                          v-if="pictureError"
+                          :id="ids.pictureError"
+                          class="invalid-feedback d-block"
+                          role="alert"
+                        >
+                          <i class="fa-solid fa-circle-exclamation me-1" aria-hidden="true"></i>
+                          {{ pictureError }}
+                        </div>
                       </div>
                     </div>
-                    <div class="datagrid-item">
-                      <div class="datagrid-title">Status</div>
-                      <div class="datagrid-content">
-                        <span class="badge" :class="statusInfo.badgeClass">
-                          {{ statusInfo.label }}
-                        </span>
+
+                    <h3 class="card-title mt-4">Basic Information</h3>
+                    <div class="row g-3">
+                      <div class="col-md-6">
+                        <label class="form-label required" :for="ids.name">Name</label>
+                        <input
+                          :id="ids.name"
+                          ref="nameInputRef"
+                          v-model="form.name"
+                          name="name"
+                          type="text"
+                          class="form-control"
+                          :class="{ 'is-invalid': Boolean(fieldErrors.name) }"
+                          autocomplete="given-name"
+                          required
+                          :minlength="PROFILE_FIELD_MIN_LENGTH"
+                          :maxlength="PROFILE_FIELD_MAX_LENGTH"
+                          :disabled="saving"
+                          :aria-invalid="fieldErrors.name ? 'true' : 'false'"
+                          :aria-describedby="fieldErrors.name ? ids.nameError : undefined"
+                          @blur="onFieldBlur('name')"
+                          @input="onFieldInput('name')"
+                        />
+                        <div v-if="fieldErrors.name" :id="ids.nameError" class="invalid-feedback">
+                          {{ fieldErrors.name }}
+                        </div>
+                      </div>
+
+                      <div class="col-md-6">
+                        <label class="form-label required" :for="ids.surname">Surname</label>
+                        <input
+                          :id="ids.surname"
+                          ref="surnameInputRef"
+                          v-model="form.surname"
+                          name="surname"
+                          type="text"
+                          class="form-control"
+                          :class="{ 'is-invalid': Boolean(fieldErrors.surname) }"
+                          autocomplete="family-name"
+                          required
+                          :minlength="PROFILE_FIELD_MIN_LENGTH"
+                          :maxlength="PROFILE_FIELD_MAX_LENGTH"
+                          :disabled="saving"
+                          :aria-invalid="fieldErrors.surname ? 'true' : 'false'"
+                          :aria-describedby="fieldErrors.surname ? ids.surnameError : undefined"
+                          @blur="onFieldBlur('surname')"
+                          @input="onFieldInput('surname')"
+                        />
+                        <div
+                          v-if="fieldErrors.surname"
+                          :id="ids.surnameError"
+                          class="invalid-feedback"
+                        >
+                          {{ fieldErrors.surname }}
+                        </div>
+                      </div>
+
+                      <div class="col-md-6">
+                        <label class="form-label" :for="ids.position">Position</label>
+                        <input
+                          :id="ids.position"
+                          ref="positionInputRef"
+                          v-model="form.position"
+                          name="position"
+                          type="text"
+                          class="form-control"
+                          :class="{ 'is-invalid': Boolean(fieldErrors.position) }"
+                          autocomplete="organization-title"
+                          placeholder="e.g. Software Engineer"
+                          :maxlength="PROFILE_FIELD_MAX_LENGTH"
+                          :disabled="saving"
+                          :aria-invalid="fieldErrors.position ? 'true' : 'false'"
+                          :aria-describedby="
+                            fieldErrors.position ? ids.positionError : ids.positionHint
+                          "
+                          @blur="onFieldBlur('position')"
+                          @input="onFieldInput('position')"
+                        />
+                        <div
+                          v-if="fieldErrors.position"
+                          :id="ids.positionError"
+                          class="invalid-feedback d-block"
+                        >
+                          {{ fieldErrors.position }}
+                        </div>
+                        <div v-else :id="ids.positionHint" class="form-hint">
+                          Optional. Leave blank to clear.
+                        </div>
+                      </div>
+
+                      <div class="col-md-6">
+                        <label class="form-label" :for="ids.email">Email</label>
+                        <input
+                          :id="ids.email"
+                          name="email"
+                          type="email"
+                          class="form-control"
+                          autocomplete="email"
+                          :value="user?.email || ''"
+                          :aria-describedby="ids.emailHint"
+                          readonly
+                        />
+                        <div :id="ids.emailHint" class="form-hint">
+                          Managed by your workspace administrator.
+                        </div>
                       </div>
                     </div>
-                    <div class="datagrid-item">
-                      <div class="datagrid-title">Member Since</div>
-                      <div class="datagrid-content">{{ formatDate(user?.createdAt) }}</div>
-                    </div>
-                    <div class="datagrid-item">
-                      <div class="datagrid-title">Last Updated</div>
-                      <div class="datagrid-content">{{ formatDate(user?.updatedAt) }}</div>
-                    </div>
                   </div>
-                </div>
 
-                <div class="card-footer bg-transparent mt-auto">
-                  <div class="btn-list justify-content-end">
-                    <RouterLink :to="{ name: 'users_profile' }" class="btn">
-                      View Profile
-                    </RouterLink>
-                    <button
-                      type="button"
-                      class="btn btn-primary"
-                      :disabled="syncing"
-                      @click="refreshProfile"
-                    >
-                      <span
-                        v-if="syncing"
-                        class="spinner-border spinner-border-sm me-2"
-                        role="status"
-                        aria-hidden="true"
-                      ></span>
-                      <i v-else class="ti ti-refresh icon" aria-hidden="true"></i>
-                      Refresh Profile
-                    </button>
+                  <div class="card-footer bg-transparent mt-auto">
+                    <div class="btn-list justify-content-end">
+                      <button
+                        type="button"
+                        class="btn"
+                        :disabled="!isDirty || saving"
+                        @click="resetForm"
+                      >
+                        Reset
+                      </button>
+                      <button type="submit" class="btn btn-primary" :disabled="saving">
+                        <span
+                          v-if="saving"
+                          class="spinner-border spinner-border-sm me-2"
+                          role="status"
+                          aria-hidden="true"
+                        ></span>
+                        Save Changes
+                      </button>
+                    </div>
                   </div>
-                </div>
+                </form>
               </template>
 
               <!-- SECURITY -->
@@ -395,7 +639,7 @@ const signout = () => {
 
                   <h3 class="card-title">Password</h3>
                   <p class="card-subtitle">
-                    Request a password reset email for
+                    Send a password reset link to
                     <strong>{{ user?.email || 'your account' }}</strong>
                     to set a new password.
                   </p>
@@ -417,25 +661,10 @@ const signout = () => {
                     </button>
                   </div>
 
-                  <h3 class="card-title mt-4">Account Verification</h3>
-                  <p class="card-subtitle">
-                    Email verification status for your workspace account.
-                  </p>
-                  <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span class="badge" :class="statusInfo.badgeClass">{{ statusInfo.label }}</span>
-                    <span class="text-secondary small">
-                      <template v-if="user?.confirmedAt">
-                        Confirmed on {{ formatDate(user.confirmedAt) }}
-                      </template>
-                      <template v-else>Awaiting email confirmation</template>
-                    </span>
-                  </div>
-
                   <h3 class="card-title mt-4">Current Session</h3>
                   <p class="card-subtitle">
                     <template v-if="sessionExpiresAt">
-                      Your current session token expires on
-                      <strong>{{ sessionExpiresAt }}</strong>.
+                      Your current session expires on <strong>{{ sessionExpiresAt }}</strong>.
                     </template>
                     <template v-else>
                       You are currently signed in on this browser.
@@ -464,7 +693,11 @@ const signout = () => {
                   <fieldset class="border-0 p-0 m-0">
                     <legend class="visually-hidden">Color scheme</legend>
                     <div class="row g-3">
-                      <div v-for="choice in themeChoices" :key="choice.value" class="col-12 col-sm-4">
+                      <div
+                        v-for="choice in themeChoices"
+                        :key="choice.value"
+                        class="col-12 col-sm-4"
+                      >
                         <label class="form-imagecheck w-100">
                           <input
                             type="radio"
@@ -602,5 +835,16 @@ const signout = () => {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog
+      v-model:open="removePictureDialogOpen"
+      title="Remove profile picture"
+      confirm-label="Remove"
+      variant="danger"
+      :loading="deletingPicture"
+      @confirm="onConfirmRemovePicture"
+    >
+      Are you sure you want to remove your profile picture? Your initials will be shown instead.
+    </ConfirmDialog>
   </div>
 </template>
