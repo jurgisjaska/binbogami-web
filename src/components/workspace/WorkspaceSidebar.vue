@@ -9,6 +9,12 @@ const navItems = [
     label: 'Users',
     icon: 'ti ti-users',
     isActive: (currentRoute) => currentRoute.meta.workspaceNavigation === 'users'
+  },
+  {
+    name: 'workspace_invitations',
+    label: 'Invitations',
+    icon: 'ti ti-mail-plus',
+    isActive: (currentRoute) => currentRoute.meta.workspaceNavigation === 'invitations'
   }
 ]
 </script>

@@ -1,8 +1,11 @@
 <script setup>
+import AlertBanner from '@/components/AlertBanner.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import UserAvatar from '@/components/user/UserAvatar.vue'
 import { useUserStore } from '@/stores/user.js'
 import { formatDate } from '@/utils/date.js'
 import {
+  canDeleteUser,
   formatUserName,
   getUserRole,
   getUserStatus,
@@ -10,16 +13,20 @@ import {
   normalizeUser
 } from '@/utils/user.js'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 const userApi = inject('userApi')
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 
 const userId = computed(() => route.params.user || null)
 const loadedUser = ref(null)
 const loading = ref(false)
 const loadError = ref(null)
+const deleteError = ref(null)
+const deleteDialogOpen = ref(false)
+const deleting = ref(false)
 const copiedId = ref(false)
 
 let requestSequence = 0
@@ -31,6 +38,7 @@ const isAdmin = computed(() => isUserAdmin(currentUser.value))
 const loadUser = async (id = userId.value) => {
   const currentRequest = ++requestSequence
   loadError.value = null
+  deleteError.value = null
 
   if (!id) {
     const hasCachedUser = Boolean(currentUser.value)
@@ -82,6 +90,8 @@ watch(
   (id) => {
     requestSequence += 1
     loadError.value = null
+    deleteError.value = null
+    deleteDialogOpen.value = false
     copiedId.value = false
     loadedUser.value = null
     loadUser(id)
@@ -95,13 +105,43 @@ onBeforeUnmount(() => {
   }
 })
 
-const user = computed(() => (userId.value ? loadedUser.value : loadedUser.value || currentUser.value))
+const user = computed(() =>
+  userId.value ? loadedUser.value : loadedUser.value || currentUser.value
+)
 const isOwnProfile = computed(
   () => !userId.value || Boolean(currentUser.value?.id && user.value?.id === currentUser.value.id)
+)
+const canDeleteProfile = computed(
+  () => !isOwnProfile.value && canDeleteUser(currentUser.value, user.value)
 )
 const fullName = computed(() => formatUserName(user.value) || 'User Profile')
 const roleInfo = computed(() => getUserRole(user.value?.role))
 const statusInfo = computed(() => getUserStatus(user.value))
+
+const onConfirmDelete = async () => {
+  const target = user.value
+  if (!target?.id || deleting.value) return
+
+  deleting.value = true
+  deleteError.value = null
+
+  try {
+    await userApi.delete(`/v1/users/${target.id}`)
+    deleteDialogOpen.value = false
+
+    const displayName = formatUserName(target)
+    const notice = displayName
+      ? `User "${displayName}" deleted successfully.`
+      : 'User deleted successfully.'
+
+    router.push({ name: 'workspace_users', state: { notice } })
+  } catch (e) {
+    deleteDialogOpen.value = false
+    deleteError.value = e.response?.data?.message || 'Failed to delete user.'
+  } finally {
+    deleting.value = false
+  }
+}
 
 const copyUserId = async () => {
   const id = user.value?.id
@@ -155,6 +195,15 @@ const copyUserId = async () => {
                   <i class="ti ti-users icon" aria-hidden="true"></i>
                   Workspace Users
                 </RouterLink>
+                <button
+                  v-if="canDeleteProfile"
+                  type="button"
+                  class="btn btn-outline-danger"
+                  @click="deleteDialogOpen = true"
+                >
+                  <i class="ti ti-trash icon" aria-hidden="true"></i>
+                  Delete User
+                </button>
               </template>
             </div>
           </div>
@@ -170,6 +219,15 @@ const copyUserId = async () => {
 
     <div class="page-body">
       <div class="container-xl">
+        <AlertBanner
+          v-if="deleteError"
+          variant="danger"
+          :message="deleteError"
+          dismissible
+          dismiss-label="Dismiss error"
+          @dismiss="deleteError = null"
+        />
+
         <div v-if="loading" class="card">
           <div class="card-body text-center py-5">
             <div class="spinner-border text-primary mb-2" role="status">
@@ -264,5 +322,19 @@ const copyUserId = async () => {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog
+      v-model:open="deleteDialogOpen"
+      title="Delete user"
+      confirm-label="Delete"
+      variant="danger"
+      :loading="deleting"
+      @confirm="onConfirmDelete"
+    >
+      Are you sure you want to delete
+      <strong>{{ fullName }}</strong>
+      <template v-if="user?.email"> ({{ user.email }})</template>? They will immediately lose access
+      to the workspace.
+    </ConfirmDialog>
   </div>
 </template>

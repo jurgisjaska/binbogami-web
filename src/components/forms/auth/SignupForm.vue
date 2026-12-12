@@ -4,8 +4,10 @@ import DefaultField from '@/components/forms/fields/DefaultField.vue'
 import PasswordField from '@/components/forms/PasswordField.vue'
 import { useTokenStore } from '@/stores/token.js'
 import { useUserStore } from '@/stores/user.js'
-import moment from 'moment'
-import { inject, ref } from 'vue'
+import { formatDate } from '@/utils/date.js'
+import { normalizeInvitation } from '@/utils/invitation.js'
+import { getUserRole, USER_ROLE_DEFAULT } from '@/utils/user.js'
+import { computed, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 const authApi = inject('authApi')
@@ -27,32 +29,45 @@ const position = ref(null)
 
 const error = ref(null)
 
-const formatDate = (date) => (date ? moment(date).format('YYYY-MM-DD HH:mm') : '')
+const invitationRole = computed(() =>
+  invitation.value ? getUserRole(invitation.value.role ?? USER_ROLE_DEFAULT) : null
+)
 
-;(() => {
-  const id = route.params.invitation ?? null
-  if (!id) return
-  error.value = null
-  authApi
-    .get('/auth/invitation/' + id)
-    .then((r) => {
-      invitation.value = r.data.data
-    })
-    .catch((e) => {
-      console.error(e.response?.data?.message || 'Unexpected error')
-      router.push({ name: 'signup' })
-    })
-})()
+watch(
+  () => route.params.invitation,
+  (id) => {
+    if (!id) {
+      invitation.value = null
+      return
+    }
+    error.value = null
+    authApi
+      .get('/auth/invitation/' + id)
+      .then((r) => {
+        const loaded = normalizeInvitation(r.data?.data ?? r.data)
+        invitation.value = loaded
+        if (loaded?.email && !email.value) {
+          email.value = loaded.email
+        }
+      })
+      .catch((e) => {
+        console.error(e.response?.data?.message || 'Unexpected error')
+        router.push({ name: 'signup' })
+      })
+  },
+  { immediate: true }
+)
 
 const signup = () => {
   error.value = null
+  const trimmedPosition = typeof position.value === 'string' ? position.value.trim() : ''
   const data = {
-    email: email.value,
+    email: typeof email.value === 'string' ? email.value.trim() : email.value,
     password: password.value,
     repeatedPassword: repeatedPassword.value,
-    name: name.value,
-    surname: surname.value,
-    position: position.value
+    name: typeof name.value === 'string' ? name.value.trim() : name.value,
+    surname: typeof surname.value === 'string' ? surname.value.trim() : surname.value,
+    position: trimmedPosition || null
   }
 
   if (invitation.value) {
@@ -85,9 +100,18 @@ const signup = () => {
   <div class="card mb-4" v-if="invitation">
     <div class="card-status-start bg-primary"></div>
     <div class="card-body">
-      <h3 class="card-title">Invitation</h3>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h3 class="card-title mb-0">Invitation</h3>
+        <span v-if="invitationRole" class="badge" :class="invitationRole.badgeClass">
+          {{ invitationRole.label }}
+        </span>
+      </div>
       <div class="text-secondary">
-        You have been invited to create an account. This invitation expires on
+        You have been invited
+        <template v-if="invitation.email">
+          as <strong class="text-body">{{ invitation.email }}</strong>
+        </template>
+        to create an account. This invitation expires on
         <time :datetime="invitation.expiredAt">{{ formatDate(invitation.expiredAt) }}</time
         >.
       </div>
