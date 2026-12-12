@@ -11,13 +11,13 @@ const ACTIVE_FIXTURE_USERS = [
   FIXTURE_USERS.DANIEL_JACKSON
 ]
 
-const authenticatePage = async (page) => {
+const authenticatePage = async (page, user = FIXTURE_USERS.JACK_ONEIL) => {
   await page.addInitScript(
-    ({ token, user }) => {
+    ({ token, currentUser }) => {
       localStorage.setItem('binbogami_token', token)
-      localStorage.setItem('binbogami_user', JSON.stringify(user))
+      localStorage.setItem('binbogami_user', JSON.stringify(currentUser))
     },
-    { token: MOCK_JWT, user: FIXTURE_USERS.JACK_ONEIL }
+    { token: MOCK_JWT, currentUser: user }
   )
 }
 
@@ -117,12 +117,12 @@ const setupUsersApi = async (page, initialUsers = ACTIVE_FIXTURE_USERS) => {
   }
 }
 
-test.describe('Workspace Administration & Users List', () => {
+test.describe('Workspace Settings & Users List', () => {
   test.beforeEach(async ({ page }) => {
     await authenticatePage(page)
   })
 
-  test('should navigate to workspace administration from profile dropdown with users as first sidebar item', async ({
+  test('should navigate to workspace settings from profile dropdown with users as first sidebar item', async ({
     page
   }) => {
     await setupUsersApi(page)
@@ -145,15 +145,15 @@ test.describe('Workspace Administration & Users List', () => {
     await page.goto('/dashboard')
 
     await page.getByRole('link', { name: 'Open user menu' }).click()
-    const workspaceLink = page.getByRole('link', { name: 'Workspace Administration' })
+    const workspaceLink = page.getByRole('link', { name: 'Workspace', exact: true })
     await expect(workspaceLink).toBeVisible()
     await workspaceLink.click()
 
     await expect(page).toHaveURL(/\/workspace\/users$/)
-    await expect(page.getByRole('main').getByText('Workspace Administration')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Workspace Settings', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Users', level: 2 })).toBeVisible()
 
-    const sidebarNav = page.getByRole('navigation', { name: 'Workspace administration' })
+    const sidebarNav = page.getByRole('navigation', { name: 'Workspace settings' })
     await expect(sidebarNav).toBeVisible()
 
     const firstSidebarLink = sidebarNav.getByRole('link').first()
@@ -166,14 +166,14 @@ test.describe('Workspace Administration & Users List', () => {
     await page.goto('/workspace')
 
     await expect(page).toHaveURL(/\/workspace\/users$/)
-    await expect(page.getByRole('heading', { name: 'Users', level: 3 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Users', level: 2 })).toBeVisible()
   })
 
   test('should list users, search, sort, and handle empty search state', async ({ page }) => {
     const apiMock = await setupUsersApi(page)
     await page.goto('/workspace/users')
 
-    await expect(page.getByRole('heading', { name: 'Users', level: 3 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Users', level: 2 })).toBeVisible()
     await expect(page.getByText('4 users')).toBeVisible()
 
     const rows = page.locator('tbody tr')
@@ -226,8 +226,8 @@ test.describe('Workspace Administration & Users List', () => {
 
     await page.getByRole('link', { name: 'Samantha Carter' }).click()
     await expect(page).toHaveURL(new RegExp(`/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}$`))
-    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 3 })).toBeVisible()
-    await expect(page.locator('input[value="samantha.carter@sgc.example.com"]')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 1 })).toBeVisible()
+    await expect(page.locator('.datagrid')).toContainText('samantha.carter@sgc.example.com')
   })
 
   test('should export workspace users as CSV and JSON', async ({ page }) => {
@@ -275,5 +275,73 @@ test.describe('Workspace Administration & Users List', () => {
     const alert = page.locator('.alert-danger')
     await expect(alert).toBeVisible()
     await expect(alert).toContainText('Forbidden to list workspace users.')
+  })
+})
+
+test.describe('Workspace Role Access Control', () => {
+  const mockDashboardStats = async (page) => {
+    await page.route('**/v1/*/statistics', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'success',
+          data: {
+            total: 0,
+            current_month: 0,
+            previous_month: 0,
+            change: 0,
+            change_percentage: 0
+          }
+        })
+      })
+    })
+  }
+
+  test('should allow Admin role users (Samantha Carter) to see and access Workspace Settings', async ({
+    page
+  }) => {
+    await authenticatePage(page, FIXTURE_USERS.SAMANTHA_CARTER)
+    await mockDashboardStats(page)
+    await setupUsersApi(page)
+
+    await page.goto('/dashboard')
+    await page.getByRole('link', { name: 'Open user menu' }).click()
+    const workspaceLink = page.getByRole('link', { name: 'Workspace', exact: true })
+    await expect(workspaceLink).toBeVisible()
+    await workspaceLink.click()
+
+    await expect(page).toHaveURL(/\/workspace\/users$/)
+    await expect(page.getByRole('heading', { name: 'Workspace Settings', level: 1 })).toBeVisible()
+  })
+
+  test('should hide Workspace links and block /workspace routes for non-admin users (Teal\'c)', async ({
+    page
+  }) => {
+    await authenticatePage(page, FIXTURE_USERS.TEALC)
+    await mockDashboardStats(page)
+    await setupUsersApi(page)
+
+    await page.goto('/dashboard')
+    await page.getByRole('link', { name: 'Open user menu' }).click()
+    await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Workspace', exact: true })).toHaveCount(0)
+
+    // Account settings shortcuts also hide Workspace
+    await page.goto('/users/settings')
+    await expect(page.getByRole('link', { name: 'Workspace', exact: true })).toHaveCount(0)
+
+    // Other user's profile hides Workspace Users button
+    await page.goto(`/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}`)
+    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Workspace Users' })).toHaveCount(0)
+
+    // Direct navigation to /workspace and /workspace/users redirects to /dashboard
+    await page.goto('/workspace')
+    await expect(page).toHaveURL(/\/dashboard$/)
+
+    await page.goto('/workspace/users')
+    await expect(page).toHaveURL(/\/dashboard$/)
   })
 })

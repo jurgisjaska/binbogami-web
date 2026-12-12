@@ -478,9 +478,9 @@ test.describe('Locations List & CRUD Flows', () => {
     // Click author link in the locations table
     await page.getByRole('link', { name: 'Samantha Carter' }).click()
     await expect(page).toHaveURL(new RegExp(`/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}$`))
-    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 3 })).toBeVisible()
-    await expect(page.locator('input[value="samantha.carter@sgc.example.com"]')).toBeVisible()
-    await expect(page.locator('input[value="Major"]')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 1 })).toBeVisible()
+    await expect(page.locator('.datagrid')).toContainText('samantha.carter@sgc.example.com')
+    await expect(page.locator('.datagrid')).toContainText('Major')
 
     // Navigate to location edit page and click author link in card footer
     await page.goto('/locations/e0000000-0000-4000-8000-000000000001')
@@ -489,7 +489,7 @@ test.describe('Locations List & CRUD Flows', () => {
     await authorLink.click()
 
     await expect(page).toHaveURL(new RegExp(`/users/${FIXTURE_USERS.JACK_ONEIL.id}$`))
-    await expect(page.getByRole('heading', { name: "Jack O'Neil", level: 3 })).toBeVisible()
-    await expect(page.locator('input[value="jack.oneil@sgc.example.com"]')).toBeVisible()
+    await expect(page.getByRole('heading', { name: "Jack O'Neil", level: 1 })).toBeVisible()
+    await expect(page.locator('.datagrid')).toContainText('jack.oneil@sgc.example.com')
   })
 })

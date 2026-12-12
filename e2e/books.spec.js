@@ -649,7 +649,7 @@ test.describe('Books Tabbed List & CRUD Flows', () => {
     const openPanel = page.getByRole('tabpanel', { name: /Open/ })
     await openPanel.getByRole('link', { name: 'Samantha Carter' }).click()
     await expect(page).toHaveURL(new RegExp(`/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}$`))
-    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 3 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 1 })).toBeVisible()
 
     await page.goto('/books/b0000000-0000-4000-8000-000000000001')
     const authorLink = page.locator('.card-footer').getByRole('link', { name: "Jack O'Neil" })
