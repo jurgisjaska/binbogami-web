@@ -22,6 +22,10 @@ defineProps({
     type: String,
     required: true
   },
+  createIcon: {
+    type: String,
+    default: 'fa fa-plus'
+  },
   createTo: {
     type: [String, Object],
     required: true
@@ -61,7 +65,7 @@ const emit = defineEmits(['clear-search'])
       <template v-else>
         <div class="mb-2">{{ emptyMessage || `No ${plural} found yet.` }}</div>
         <RouterLink v-if="showCreate" :to="createTo" class="btn btn-sm btn-primary">
-          <i class="fa fa-plus me-1" aria-hidden="true"></i> {{ createLabel }}
+          <i :class="`${createIcon} me-1`" aria-hidden="true"></i> {{ createLabel }}
         </RouterLink>
       </template>
     </td>

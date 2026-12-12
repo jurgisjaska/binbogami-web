@@ -13,7 +13,7 @@ import App from './App.vue'
 import router from './routers'
 import { createPinia } from 'pinia'
 
-import { appApi, authApi, financeApi, userApi } from '@/api'
+import { appApi, authApi, financeApi, receiptApi, userApi } from '@/api'
 
 const pinia = createPinia()
 const app = createApp(App)
@@ -21,6 +21,7 @@ const app = createApp(App)
 app.provide('authApi', authApi)
 app.provide('appApi', appApi)
 app.provide('financeApi', financeApi)
+app.provide('receiptApi', receiptApi)
 app.provide('userApi', userApi)
 
 app.use(router)

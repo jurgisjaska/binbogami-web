@@ -22,6 +22,10 @@ import { computed, useSlots, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 const props = defineProps({
+  apiKey: {
+    type: String,
+    default: 'financeApi'
+  },
   endpoint: {
     type: String,
     required: true
@@ -42,6 +46,10 @@ const props = defineProps({
     type: String,
     required: true
   },
+  createIcon: {
+    type: String,
+    default: 'fa fa-plus'
+  },
   createRouteName: {
     type: String,
     required: true
@@ -53,6 +61,14 @@ const props = defineProps({
   editRouteParam: {
     type: String,
     required: true
+  },
+  editLabel: {
+    type: String,
+    default: 'Edit'
+  },
+  editIcon: {
+    type: String,
+    default: 'fa-solid fa-pen-to-square'
   },
   columns: {
     type: Array,
@@ -161,6 +177,7 @@ const {
   requestDeleteBulk,
   onConfirmDelete
 } = useResourceList({
+  apiKey: props.apiKey,
   endpoint: props.endpoint,
   singular: props.singular,
   plural: props.plural,
@@ -243,7 +260,7 @@ const pendingItemLabel = computed(() => resolveItemLabel(pendingItem.value))
           @download="onDownload"
         />
         <RouterLink v-if="showCreate" class="btn btn-primary" :to="createTo">
-          <i class="fa fa-plus me-2" aria-hidden="true"></i> {{ createLabel }}
+          <i :class="`${createIcon} me-2`" aria-hidden="true"></i> {{ createLabel }}
         </RouterLink>
       </CardHeader>
 
@@ -307,6 +324,7 @@ const pendingItemLabel = computed(() => resolveItemLabel(pendingItem.value))
               :search-query="searchQuery"
               :plural="plural"
               :create-label="createLabel"
+              :create-icon="createIcon"
               :create-to="createTo"
               :empty-message="emptyMessage"
               :show-create="effectiveShowEmptyCreate"
@@ -341,6 +359,8 @@ const pendingItemLabel = computed(() => resolveItemLabel(pendingItem.value))
           <template #append="{ row }">
             <TableRowActions
               :edit-to="getEditRoute(row)"
+              :edit-label="editLabel"
+              :edit-icon="editIcon"
               :item-name="resolveItemLabel(row) || singular"
               @delete="requestDeleteSingle(row)"
             >
