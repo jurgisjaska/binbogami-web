@@ -4,7 +4,10 @@ export default [
   {
     path: '/workspace',
     name: 'workspace',
-    redirect: { name: 'workspace_users' }
+    redirect: { name: 'workspace_users' },
+    meta: {
+      requiresAdmin: true
+    }
   },
   {
     path: '/workspace/users',
@@ -12,9 +15,10 @@ export default [
     component: () => import('@/views/workspace/UsersView.vue'),
     meta: {
       layout: WorkspaceLayout,
-      title: 'Users',
+      title: 'Workspace Settings',
       navigation: 'workspace',
-      workspaceNavigation: 'users'
+      workspaceNavigation: 'users',
+      requiresAdmin: true
     }
   }
 ]

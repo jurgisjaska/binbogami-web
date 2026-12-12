@@ -572,7 +572,7 @@ test.describe('Entries List Flows', () => {
     await page.goto('/entries')
     await page.getByRole('link', { name: 'Samantha Carter' }).click()
     await expect(page).toHaveURL(new RegExp(`/users/${FIXTURE_USERS.SAMANTHA_CARTER.id}$`))
-    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 3 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Samantha Carter', level: 1 })).toBeVisible()
   })
 
   test('should support single delete, closed-book error handling, and bulk delete', async ({

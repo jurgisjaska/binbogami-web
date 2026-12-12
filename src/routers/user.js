@@ -1,4 +1,4 @@
-import DashboardLayout from '@/layouts/DashboardLayout.vue'
+import ProfileLayout from '@/layouts/ProfileLayout.vue'
 
 export default [
   {
@@ -6,8 +6,9 @@ export default [
     name: 'users_profile',
     component: () => import('@/views/user/ProfileView.vue'),
     meta: {
-      layout: DashboardLayout,
-      title: 'Profile'
+      layout: ProfileLayout,
+      title: 'Profile',
+      navigation: 'profile'
     }
   },
   {
@@ -15,8 +16,9 @@ export default [
     name: 'users_settings',
     component: () => import('@/views/user/SettingsView.vue'),
     meta: {
-      layout: DashboardLayout,
-      title: 'Settings'
+      layout: ProfileLayout,
+      title: 'Account Settings',
+      navigation: 'settings'
     }
   },
   {
@@ -24,8 +26,9 @@ export default [
     name: 'user_profile',
     component: () => import('@/views/user/ProfileView.vue'),
     meta: {
-      layout: DashboardLayout,
-      title: 'Profile'
+      layout: ProfileLayout,
+      title: 'Profile',
+      navigation: 'profile'
     }
   }
 ]

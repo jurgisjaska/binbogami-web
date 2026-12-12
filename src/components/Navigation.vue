@@ -1,7 +1,9 @@
 <!-- eslint-disable vue/multi-word-components-names -->
 <script setup>
+import UserAvatar from '@/components/user/UserAvatar.vue'
 import { useTokenStore } from '@/stores/token.js'
 import { useUserStore } from '@/stores/user.js'
+import { getUserRole, isUserAdmin } from '@/utils/user.js'
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -10,6 +12,7 @@ const tokenStore = useTokenStore()
 const route = useRoute()
 const router = useRouter()
 const user = computed(() => userStore.get)
+const isAdmin = computed(() => isUserAdmin(user.value))
 
 const navItems = [
   {
@@ -151,35 +154,45 @@ const signout = () => {
               aria-expanded="false"
               @click.prevent
             >
-              <span
-                class="avatar avatar-sm"
-                style="background-image: url(https://picsum.photos/64/64)"
-              >
-              </span>
+              <UserAvatar :user="user" size="sm" />
               <div class="d-none d-xl-block ps-2">
                 <div>{{ user?.name }} {{ user?.surname }}</div>
-                <div class="mt-1 small text-secondary">{{ user?.position || 'undefined' }}</div>
+                <div class="mt-1 small text-secondary">
+                  {{ user?.position || getUserRole(user?.role).label }}
+                </div>
               </div>
             </a>
             <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow">
-              <RouterLink class="dropdown-item" :to="{ name: 'users_profile' }">
+              <RouterLink
+                class="dropdown-item"
+                :class="{ active: route.meta.navigation === 'profile' }"
+                :aria-current="route.meta.navigation === 'profile' ? 'page' : undefined"
+                :to="{ name: 'users_profile' }"
+              >
                 <i class="ti ti-user icon dropdown-item-icon" aria-hidden="true"></i>
                 Profile
               </RouterLink>
-              <RouterLink class="dropdown-item" :to="{ name: 'users_settings' }">
+              <RouterLink
+                class="dropdown-item"
+                :class="{ active: route.meta.navigation === 'settings' }"
+                :aria-current="route.meta.navigation === 'settings' ? 'page' : undefined"
+                :to="{ name: 'users_settings' }"
+              >
                 <i class="ti ti-settings icon dropdown-item-icon" aria-hidden="true"></i>
                 Settings
               </RouterLink>
-              <div class="dropdown-divider"></div>
-              <RouterLink
-                class="dropdown-item"
-                :class="{ active: route.meta.navigation === 'workspace' }"
-                :aria-current="route.meta.navigation === 'workspace' ? 'page' : undefined"
-                :to="{ name: 'workspace' }"
-              >
-                <i class="ti ti-building-cog icon dropdown-item-icon" aria-hidden="true"></i>
-                Workspace Administration
-              </RouterLink>
+              <template v-if="isAdmin">
+                <div class="dropdown-divider"></div>
+                <RouterLink
+                  class="dropdown-item"
+                  :class="{ active: route.meta.navigation === 'workspace' }"
+                  :aria-current="route.meta.navigation === 'workspace' ? 'page' : undefined"
+                  :to="{ name: 'workspace' }"
+                >
+                  <i class="ti ti-building-cog icon dropdown-item-icon" aria-hidden="true"></i>
+                  Workspace
+                </RouterLink>
+              </template>
               <div class="dropdown-divider"></div>
               <a class="dropdown-item text-danger" @click.prevent="signout">
                 <i

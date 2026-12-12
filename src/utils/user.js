@@ -1,3 +1,7 @@
+export const USER_ROLE_ADMIN = 4
+export const USER_ROLE_MANAGER = 5
+export const USER_ROLE_OWNER = 6
+
 export const USER_ROLES = {
   1: { label: 'Member', badgeClass: 'bg-secondary-lt' },
   2: { label: 'Read-only', badgeClass: 'bg-azure-lt' },
@@ -9,6 +13,8 @@ export const USER_ROLES = {
 
 const UNKNOWN_ROLE = { label: 'Unknown', badgeClass: 'bg-secondary-lt' }
 
+export const isUserAdmin = (user) => Number(user?.role) >= USER_ROLE_ADMIN
+
 export const formatUserName = (user) => {
   if (!user) return ''
   if (typeof user === 'string') return user.trim()
@@ -19,8 +25,20 @@ export const formatUserName = (user) => {
 
 export const getUserRole = (role) => USER_ROLES[role] || UNKNOWN_ROLE
 
+export const normalizeUser = (user) => {
+  if (!user || typeof user !== 'object') return null
+
+  return {
+    ...user,
+    createdAt: user.createdAt ?? user.created_at ?? null,
+    updatedAt: user.updatedAt ?? user.updated_at ?? null,
+    confirmedAt: user.confirmedAt ?? user.confirmed_at ?? null,
+    deletedAt: user.deletedAt ?? user.deleted_at ?? null
+  }
+}
+
 export const getUserStatus = (user) =>
-  user?.confirmedAt
+  (user?.confirmedAt ?? user?.confirmed_at)
     ? { label: 'Active', badgeClass: 'bg-green-lt' }
     : { label: 'Pending', badgeClass: 'bg-yellow-lt' }
 
