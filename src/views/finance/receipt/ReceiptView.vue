@@ -5,11 +5,13 @@ import CardHeader from '@/components/card/CardHeader.vue'
 import ReceiptFileBadge from '@/components/receipt/ReceiptFileBadge.vue'
 import ReceiptFilePreview from '@/components/receipt/ReceiptFilePreview.vue'
 import ReceiptProcessorBadge from '@/components/receipt/ReceiptProcessorBadge.vue'
+import ReceiptRetryDialog from '@/components/receipt/ReceiptRetryDialog.vue'
 import ReceiptStatusBadge from '@/components/receipt/ReceiptStatusBadge.vue'
 import UserProfileLink from '@/components/user/UserProfileLink.vue'
 import { formatDate } from '@/utils/date.js'
 import {
   formatMimeType,
+  getReceiptProcessor,
   RECEIPT_STATUS_DONE,
   RECEIPT_STATUS_FAILED,
   RECEIPT_STATUS_PENDING,
@@ -28,8 +30,11 @@ const loading = ref(false)
 const refreshing = ref(false)
 const loadError = ref(null)
 const actionError = ref(null)
+const actionNotice = ref(null)
 const deleteDialogOpen = ref(false)
 const deleting = ref(false)
+const retryDialogOpen = ref(false)
+const retrying = ref(false)
 const copied = ref(false)
 
 let requestSequence = 0
@@ -57,6 +62,7 @@ const loadReceipt = async (id = receiptId.value, { silent = false } = {}) => {
   }
   loadError.value = null
   actionError.value = null
+  actionNotice.value = null
 
   try {
     const response = await receiptApi.get(`/v1/receipts/${id}`)
@@ -84,6 +90,8 @@ watch(
     requestSequence += 1
     loadError.value = null
     actionError.value = null
+    actionNotice.value = null
+    retryDialogOpen.value = false
     copied.value = false
     if (id) {
       receipt.value = null
@@ -117,10 +125,34 @@ const onCopyRawData = async () => {
   }
 }
 
+const onConfirmRetry = async ({ processor }) => {
+  if (!receiptId.value) return
+  retrying.value = true
+  actionError.value = null
+  actionNotice.value = null
+
+  try {
+    const params = processor ? { processor } : undefined
+    const response = await receiptApi.post(`/v1/receipts/${receiptId.value}/retry`, null, {
+      params
+    })
+    receipt.value = response.data?.data ?? response.data
+    retryDialogOpen.value = false
+    const processorLabel = getReceiptProcessor(processor || receipt.value?.processor).label
+    actionNotice.value = `Extraction retry queued using ${processorLabel}. Click Refresh to check progress.`
+  } catch (e) {
+    retryDialogOpen.value = false
+    actionError.value = e.response?.data?.message || 'Failed to retry receipt extraction.'
+  } finally {
+    retrying.value = false
+  }
+}
+
 const onConfirmDelete = async () => {
   if (!receiptId.value) return
   deleting.value = true
   actionError.value = null
+  actionNotice.value = null
 
   try {
     await receiptApi.delete(`/v1/receipts/${receiptId.value}`)
@@ -154,10 +186,26 @@ const onConfirmDelete = async () => {
           <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i> Back
         </RouterLink>
         <button
+          v-if="receipt && !loading && !loadError && isFailed"
+          type="button"
+          class="btn btn-primary"
+          :disabled="retrying || refreshing || deleting"
+          @click="retryDialogOpen = true"
+        >
+          <span
+            v-if="retrying"
+            class="spinner-border spinner-border-sm me-2"
+            role="status"
+            aria-hidden="true"
+          ></span>
+          <i v-else class="ti ti-rotate-clockwise icon me-2" aria-hidden="true"></i>
+          Retry Extraction
+        </button>
+        <button
           v-if="receipt && !loading && !loadError"
           type="button"
           class="btn btn-outline-secondary"
-          :disabled="refreshing || deleting"
+          :disabled="refreshing || deleting || retrying"
           @click="loadReceipt(receiptId, { silent: true })"
         >
           <span
@@ -173,7 +221,7 @@ const onConfirmDelete = async () => {
           v-if="receipt && !loading && !loadError"
           type="button"
           class="btn btn-outline-danger"
-          :disabled="deleting"
+          :disabled="deleting || retrying"
           @click="deleteDialogOpen = true"
         >
           <i class="fa-solid fa-trash me-2" aria-hidden="true"></i> Delete
@@ -200,7 +248,7 @@ const onConfirmDelete = async () => {
                 class="btn btn-sm btn-outline-danger"
                 @click="loadReceipt(receiptId)"
               >
-                Retry
+                Reload
               </button>
               <RouterLink :to="{ name: 'receipts' }" class="btn btn-sm btn-secondary">
                 Back to Receipts
@@ -210,6 +258,15 @@ const onConfirmDelete = async () => {
         </div>
 
         <template v-else-if="receipt">
+          <AlertBanner
+            v-if="actionNotice"
+            variant="success"
+            :message="actionNotice"
+            dismissible
+            dismiss-label="Dismiss notification"
+            @dismiss="actionNotice = null"
+          />
+
           <AlertBanner
             v-if="actionError"
             variant="danger"
@@ -352,6 +409,13 @@ const onConfirmDelete = async () => {
         </span>
       </div>
     </div>
+
+    <ReceiptRetryDialog
+      v-model:open="retryDialogOpen"
+      :receipt="receipt"
+      :loading="retrying"
+      @confirm="onConfirmRetry"
+    />
 
     <ConfirmDialog
       v-model:open="deleteDialogOpen"

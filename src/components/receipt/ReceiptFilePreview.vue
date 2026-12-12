@@ -234,7 +234,8 @@ onBeforeUnmount(() => {
           {{ error }}
         </div>
         <button type="button" class="btn btn-sm btn-outline-danger" @click="loadFile(receiptId)">
-          Retry
+          <i class="ti ti-refresh icon icon-inline me-1" aria-hidden="true"></i>
+          Reload File
         </button>
       </div>
     </div>
