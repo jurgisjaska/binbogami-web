@@ -1,5 +1,7 @@
 import DashboardLayout from '@/layouts/DashboardLayout.vue'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
+import { useUserStore } from '@/stores/user.js'
+import { isUserAdmin } from '@/utils/user.js'
 import HomeView from '@/views/HomeView.vue'
 import { createRouter, createWebHistory } from 'vue-router'
 
@@ -57,6 +59,18 @@ const router = createRouter({
     ...receiptRoutes,
     ...errorRoutes
   ]
+})
+
+router.beforeEach((to) => {
+  if (to.matched.some((record) => record.meta?.requiresAdmin)) {
+    const userStore = useUserStore()
+    if (!userStore.get) {
+      return { name: 'signin' }
+    }
+    if (!isUserAdmin(userStore.get)) {
+      return { name: 'dashboard' }
+    }
+  }
 })
 
 export default router
