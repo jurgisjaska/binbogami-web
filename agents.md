@@ -8,27 +8,33 @@
 - **Icon Libraries**: Font Awesome 6 (`@fortawesome/fontawesome-free`) & Tabler Icons (`@tabler/icons-webfont`)
 
 ## Project Structure
-- `e2e/`: Playwright end-to-end tests (`signin.spec.js`) and test fixtures
+- `e2e/`: Playwright end-to-end tests (`books.spec.js`, `categories.spec.js`, `dashboard.spec.js`, `entries.spec.js`, `locations.spec.js`, `receipts.spec.js`, `signin.spec.js`, `workspace.spec.js`) and test fixtures (`fixtures/users.js`)
 - `public/`: Static assets served directly
 - `src/`: Core source files
-  - `api/`: Axios API client instances (`app.js`, `auth.js`, `finance.js`, `user.js`) with request/response interceptors; `index.js` barrel export
+  - `api/`: Axios API client instances (`app.js`, `auth.js`, `finance.js`, `receipt.js`, `user.js`) with request/response interceptors; `index.js` barrel export
   - `assets/`: SCSS (`main.scss`), SVGs, and images
-  - `components/`: Reusable UI components organized by feature (`book/`, `card/`, `category/`, `forms/`, `pagination/`)
-  - `layouts/`: Page layouts (`DashboardLayout.vue`, `AuthLayout.vue`, `DefaultLayout.vue`, `ErrorLayout.vue`)
-  - `routers/`: Router configuration, modularly split (`auth.js`, `book.js`, `category.js`, `entry.js`, `error.js`, `location.js`, `user.js`, `index.js`)
+  - `components/`: Reusable UI components organized by feature (`book/`, `card/`, `category/`, `dashboard/`, `entry/`, `finance/`, `forms/`, `location/`, `pagination/`, `receipt/`, `user/`, `workspace/`)
+  - `composables/`: Shared Vue composables (`useResourceForm.js`, `useResourceList.js`)
+  - `layouts/`: Page layouts (`DashboardLayout.vue`, `AuthLayout.vue`, `DefaultLayout.vue`, `ErrorLayout.vue`, `WorkspaceLayout.vue`)
+  - `routers/`: Router configuration, modularly split (`auth.js`, `book.js`, `category.js`, `entry.js`, `error.js`, `location.js`, `receipt.js`, `user.js`, `workspace.js`, `index.js`)
   - `stores/`: Pinia state management stores (`token.js`, `user.js`)
-  - `views/`: Feature pages: top-level views (`AboutView.vue`, `DashboardView.vue`, `HomeView.vue`) and domain folders (`auth/`, `error/`, `finance/` [book, category, entry, location], `user/`). Note: `views/book/` is deprecated in favor of `views/finance/book/`.
+  - `utils/`: Shared formatting, export, and validation helpers (`amount.js`, `date.js`, `export.js`, `receipt.js`, `user.js`)
+  - `views/`: Feature pages: top-level views (`AboutView.vue`, `DashboardView.vue`, `HomeView.vue`) and domain folders (`auth/`, `error/`, `finance/` [book, category, entry, location, receipt], `user/`, `workspace/`). Note: `views/book/` is deprecated in favor of `views/finance/book/`.
 - `index.html`: Main HTML entry point
 - `playwright.config.js`: Playwright test runner configuration
-- `.env.example`: Environment variables template (`VITE_APP_URL`, `VITE_AUTH_SERVICE_URL`, `VITE_USER_SERVICE_URL`, `VITE_FINANCE_SERVICE_URL`)
+- `.env.example`: Environment variables template (`VITE_APP_URL`, `VITE_AUTH_SERVICE_URL`, `VITE_USER_SERVICE_URL`, `VITE_FINANCE_SERVICE_URL`, `VITE_RECEIPT_SERVICE_URL`)
 - `package.json`: Project scripts and dependencies
 
 ## API & State Management
 - **Backend API Repository**: https://github.com/jurgisjaska/binbogami
+- **OpenAPI Specifications**:
+  - Backend services publish OpenAPI 3.0.3 YAML specs in `internal/api/openapi/` (`common.yaml` plus per-service `<service>.yaml` files, e.g. `auth.yaml`) at https://github.com/jurgisjaska/binbogami/tree/main/internal/api/openapi.
+  - Running backend services serve their own spec at `GET /openapi.yaml` and shared components at `GET /common.yaml` on their configured base URL (e.g., `VITE_AUTH_SERVICE_URL/openapi.yaml`, `VITE_USER_SERVICE_URL/openapi.yaml`, `VITE_FINANCE_SERVICE_URL/openapi.yaml`, `VITE_RECEIPT_SERVICE_URL/openapi.yaml`) so relative `$ref` links (`./common.yaml`) resolve over HTTP.
+  - OpenAPI coverage is rolling out incrementally across backend services (`auth.yaml` and `receipt.yaml` are already available). When a service has an OpenAPI spec, treat it as the source of truth for endpoints, HTTP methods, request/response schemas, query parameters, and error codes; fall back to backend Go handlers only when a service spec does not yet exist.
 - **JSON Format & Case Conversion**: Backend API uses `snake_case` JSON. Axios clients wrap instances with `axios-case-converter` (`applyCaseMiddleware`), automatically converting between frontend `camelCase` and backend `snake_case`.
-- **API Clients**: Axios clients (`appApi`, `authApi`, `financeApi`, `userApi`) created in `@/api` and injected globally in `main.js` via `app.provide()`.
+- **API Clients**: Axios clients (`appApi`, `authApi`, `financeApi`, `receiptApi`, `userApi`) created in `@/api` and injected globally in `main.js` via `app.provide()`.
 - **Interceptors**:
-  - `appApi`, `financeApi`, and `userApi` attach `Bearer` token to request headers for `v1/` routes.
+  - `appApi`, `financeApi`, `receiptApi`, and `userApi` attach `Bearer` token to request headers for `v1/` routes.
   - 401 responses on authenticated clients automatically clear `token` and `user` stores and redirect to `/signin`.
   - 500+ status codes redirect to the `error_500` route across all clients.
 - **State & Storage**:
@@ -72,7 +78,7 @@
 - **Dynamic Layouts & Route Meta**:
   - Page layouts are resolved dynamically in `App.vue` via route meta (`meta.layout`).
   - When adding new routes, specify the appropriate layout component (e.g., `DashboardLayout`, `AuthLayout`, `DefaultLayout`, or `ErrorLayout`) in the route's `meta.layout` property.
-  - Specify `meta.title` and `meta.navigation` (e.g. `'books'`, `'locations'`, `'categories'`, `'entries'`) to control active navbar state in `Navigation.vue`.
+  - Specify `meta.title` and `meta.navigation` (e.g. `'books'`, `'locations'`, `'categories'`, `'entries'`, `'receipts'`, `'workspace'`) to control active navbar state in `Navigation.vue`.
 - **Component Naming**:
   - Views should be named using PascalCase with a `View` suffix (e.g., `SettingsView.vue`, `BooksView.vue`).
   - Layouts should be named using PascalCase with a `Layout` suffix (e.g., `AuthLayout.vue`).
@@ -87,6 +93,7 @@
 - Verify changes by running `npm run lint` and `npm run build` when making significant edits; run `npm run test:e2e` when modifying auth or critical user flows.
 - Keep components focused and reusable.
 - Follow the existing API integration pattern using the shared Axios clients in `@/api`.
+- Check the backend service's OpenAPI spec (`GET /openapi.yaml` and `GET /common.yaml` on the running service, or `internal/api/openapi/` in https://github.com/jurgisjaska/binbogami) before adding or modifying API calls or Playwright E2E route mocks; fall back to backend Go handlers only for services without a spec yet.
 - Always use Go when writing helper scripts for agents.
 - Follow Tabler design and style as close as possible, if components already styled do not invent new things.
 - When generating fixtures and other demo data always use Stargate SG-1 theme.
