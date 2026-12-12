@@ -10,6 +10,7 @@ import categoryRoutes from './category.js'
 import entryRoutes from './entry.js'
 import errorRoutes from './error.js'
 import locationRoutes from './location.js'
+import receiptRoutes from './receipt.js'
 import userRoutes from './user.js'
 import workspaceRoutes from './workspace.js'
 
@@ -53,6 +54,7 @@ const router = createRouter({
     ...categoryRoutes,
     ...entryRoutes,
     ...locationRoutes,
+    ...receiptRoutes,
     ...errorRoutes
   ]
 })

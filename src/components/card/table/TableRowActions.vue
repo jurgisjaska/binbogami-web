@@ -9,6 +9,14 @@ defineProps({
   itemName: {
     type: String,
     default: 'item'
+  },
+  editLabel: {
+    type: String,
+    default: 'Edit'
+  },
+  editIcon: {
+    type: String,
+    default: 'fa-solid fa-pen-to-square'
   }
 })
 
@@ -22,10 +30,10 @@ const emit = defineEmits(['delete'])
       <RouterLink
         :to="editTo"
         class="btn btn-sm btn-icon btn-outline-secondary"
-        :aria-label="`Edit ${itemName}`"
-        title="Edit"
+        :aria-label="`${editLabel} ${itemName}`"
+        :title="editLabel"
       >
-        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+        <i :class="editIcon" aria-hidden="true"></i>
       </RouterLink>
       <slot name="between" />
       <button

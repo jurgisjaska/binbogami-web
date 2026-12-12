@@ -41,6 +41,12 @@ const navItems = [
     label: 'Entries',
     icon: 'ti ti-receipt',
     isActive: (currentRoute) => currentRoute.meta.navigation === 'entries'
+  },
+  {
+    name: 'receipts',
+    label: 'Receipts',
+    icon: 'ti ti-file-invoice',
+    isActive: (currentRoute) => currentRoute.meta.navigation === 'receipts'
   }
 ]
 

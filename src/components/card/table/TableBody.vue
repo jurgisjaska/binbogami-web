@@ -36,7 +36,7 @@ const onToggle = (id, checked) => {
           type="checkbox"
           :value="row.id"
           :checked="isSelected(row.id)"
-          :aria-label="`Select ${row.name || row.description || 'item'}`"
+          :aria-label="`Select ${row.name || row.fileName || row.description || 'item'}`"
           @change="onToggle(row.id, $event.target.checked)"
         />
       </td>
