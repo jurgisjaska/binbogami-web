@@ -1,9 +1,15 @@
+export const USER_ROLE_DEFAULT = 1
+export const USER_ROLE_READONLY = 2
+export const USER_ROLE_BILLING = 3
 export const USER_ROLE_ADMIN = 4
 export const USER_ROLE_MANAGER = 5
 export const USER_ROLE_OWNER = 6
 
+export const EMAIL_MAX_LENGTH = 127
 export const PROFILE_FIELD_MIN_LENGTH = 3
 export const PROFILE_FIELD_MAX_LENGTH = 63
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export const MAX_USER_PICTURE_SIZE = 5 * 1024 * 1024 // 5 MiB
 
@@ -22,17 +28,45 @@ export const USER_PICTURE_ACCEPT = [
 ].join(',')
 
 export const USER_ROLES = {
-  1: { label: 'Member', badgeClass: 'bg-secondary-lt' },
-  2: { label: 'Read-only', badgeClass: 'bg-azure-lt' },
-  3: { label: 'Billing', badgeClass: 'bg-cyan-lt' },
-  4: { label: 'Admin', badgeClass: 'bg-orange-lt' },
-  5: { label: 'Manager', badgeClass: 'bg-purple-lt' },
-  6: { label: 'Owner', badgeClass: 'bg-primary-lt' }
+  [USER_ROLE_DEFAULT]: { label: 'Member', badgeClass: 'bg-secondary-lt' },
+  [USER_ROLE_READONLY]: { label: 'Read-only', badgeClass: 'bg-azure-lt' },
+  [USER_ROLE_BILLING]: { label: 'Billing', badgeClass: 'bg-cyan-lt' },
+  [USER_ROLE_ADMIN]: { label: 'Admin', badgeClass: 'bg-orange-lt' },
+  [USER_ROLE_MANAGER]: { label: 'Manager', badgeClass: 'bg-purple-lt' },
+  [USER_ROLE_OWNER]: { label: 'Owner', badgeClass: 'bg-primary-lt' }
 }
+
+export const USER_ROLE_OPTIONS = Object.entries(USER_ROLES).map(([value, info]) => ({
+  value: Number(value),
+  ...info
+}))
 
 const UNKNOWN_ROLE = { label: 'Unknown', badgeClass: 'bg-secondary-lt' }
 
-export const isUserAdmin = (user) => Number(user?.role) >= USER_ROLE_ADMIN
+export const isUserAdmin = (user) => {
+  const role = Number(user?.role)
+  return Boolean(USER_ROLES[role]) && role >= USER_ROLE_ADMIN
+}
+
+export const canManageUserRole = (actorRole, targetRole = USER_ROLE_DEFAULT) => {
+  const actor = Number(actorRole)
+  const target = Number(targetRole ?? USER_ROLE_DEFAULT)
+
+  if (!USER_ROLES[actor] || actor < USER_ROLE_ADMIN) return false
+  if (!USER_ROLES[target]) return false
+  if (actor === USER_ROLE_OWNER) return true
+  return target < actor
+}
+
+export const canDeleteUser = (actor, targetUser) => {
+  if (!actor || !targetUser?.id) return false
+  if (actor.id && actor.id === targetUser.id) return false
+  if (targetUser.deletedAt ?? targetUser.deleted_at) return false
+  return canManageUserRole(actor.role, targetUser.role)
+}
+
+export const getAssignableUserRoles = (actorRole) =>
+  USER_ROLE_OPTIONS.filter((option) => canManageUserRole(actorRole, option.value))
 
 export const formatUserName = (user) => {
   if (!user) return ''
@@ -78,6 +112,18 @@ export const getUserInitials = (user) => {
     return user.email.trim()[0].toUpperCase()
   }
   return '?'
+}
+
+export const validateEmailField = (rawValue) => {
+  const value = typeof rawValue === 'string' ? rawValue.trim() : ''
+  if (!value) return 'Email is required.'
+  if (value.length > EMAIL_MAX_LENGTH) {
+    return `Email must be ${EMAIL_MAX_LENGTH} characters or fewer.`
+  }
+  if (!EMAIL_PATTERN.test(value)) {
+    return 'Enter an email address in the format you@example.com.'
+  }
+  return null
 }
 
 export const validateProfileField = (field, rawValue) => {

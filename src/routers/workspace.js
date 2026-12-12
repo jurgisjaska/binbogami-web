@@ -20,5 +20,17 @@ export default [
       workspaceNavigation: 'users',
       requiresAdmin: true
     }
+  },
+  {
+    path: '/workspace/invitations',
+    name: 'workspace_invitations',
+    component: () => import('@/views/workspace/InvitationsView.vue'),
+    meta: {
+      layout: WorkspaceLayout,
+      title: 'Workspace Settings',
+      navigation: 'workspace',
+      workspaceNavigation: 'invitations',
+      requiresAdmin: true
+    }
   }
 ]
